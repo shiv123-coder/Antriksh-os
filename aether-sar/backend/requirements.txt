@@ -5,8 +5,8 @@ firebase-admin==6.6.0
 httpx==0.28.1
 Pillow==11.1.0
 numpy==2.2.2
-torch==2.6.0
-torchvision==0.21.0
+torch
+torchvision
 python-multipart==0.0.20
 pydantic==2.10.6
 pydantic-settings==2.7.1
