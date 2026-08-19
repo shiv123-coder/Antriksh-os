@@ -90,7 +90,7 @@ if __name__ == "__main__":
     parser.add_argument("--data-dir", default="./data/sen12ms-cr")
     parser.add_argument("--output", default="./weights/aether_sar.pth")
     parser.add_argument("--epochs", type=int, default=50)
-    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--image-size", type=int, default=256)
     parser.add_argument("--workers", type=int, default=4)
