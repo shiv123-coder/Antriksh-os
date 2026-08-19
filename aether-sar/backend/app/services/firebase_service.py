@@ -45,12 +45,16 @@ def upload_image_array(arr: np.ndarray, path_prefix: str, filename: str) -> str:
     buffer = io.BytesIO()
     img.save(buffer, format="PNG")
     buffer.seek(0)
-
-    blob_path = f"{path_prefix}/{filename}"
-    blob = _bucket().blob(blob_path)
-    blob.upload_from_file(buffer, content_type="image/png")
-    blob.make_public()
-    return blob.public_url
+    
+    import cloudinary.uploader
+    response = cloudinary.uploader.upload(
+        buffer.read(),
+        folder=path_prefix,
+        public_id=filename.replace('.png', ''),
+        resource_type="image",
+        format="png"
+    )
+    return response.get("secure_url")
 
 
 def log_prediction(record: dict[str, Any]) -> str:

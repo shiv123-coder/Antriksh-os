@@ -12,7 +12,29 @@ from app.config import get_settings
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    app.state.settings = settings
+    try:
+        import ee
+        import os
+        if os.path.exists(settings.gee_credentials_path):
+            ee.Initialize(ee.ServiceAccountCredentials(
+                '', key_file=settings.gee_credentials_path
+            ))
+            print("Google Earth Engine initialized successfully.")
+        else:
+            print(f"GEE credentials not found at {settings.gee_credentials_path}. Skipping GEE initialization.")
+    except Exception as e:
+        print(f"Failed to initialize Google Earth Engine: {e}")
+        
+    try:
+        import cloudinary
+        if settings.cloudinary_url:
+            cloudinary.config(cloudinary_url=settings.cloudinary_url)
+            print("Cloudinary initialized successfully.")
+        else:
+            print("Cloudinary URL not found. Skipping Cloudinary initialization.")
+    except Exception as e:
+        print(f"Failed to initialize Cloudinary: {e}")
+        
     yield
 
 

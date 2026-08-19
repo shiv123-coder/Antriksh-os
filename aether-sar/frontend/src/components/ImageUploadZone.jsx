@@ -24,9 +24,9 @@ export default function ImageUploadZone({ label, sublabel, file, onFileSelect, d
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
-        className={`relative border-2 border-dashed rounded-xl p-6 transition-all duration-300 cursor-pointer
-          ${dragOver ? 'border-aether-500 bg-aether-50 scale-[1.01]' : 'border-slate-300 bg-slate-50/50'}
-          ${disabled ? 'opacity-50 pointer-events-none' : 'hover:border-aether-400 hover:bg-aether-50/30'}`}
+        className={`relative border-2 border-dashed rounded-2xl p-6 transition-all duration-300 cursor-pointer overflow-hidden group
+          ${dragOver ? 'border-aether-500 bg-aether-50/80 scale-[1.02] shadow-lg shadow-aether-500/20' : 'border-slate-300/80 bg-white/40 backdrop-blur-sm'}
+          ${disabled ? 'opacity-50 pointer-events-none' : 'hover:border-aether-400 hover:bg-white/60 hover:shadow-md'}`}
       >
         <input
           type="file"

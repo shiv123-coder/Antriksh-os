@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     )
 
     firebase_credentials_path: str = "./firebase-service-account.json"
+    gee_credentials_path: str = "./gee-service-account.json"
+    cloudinary_url: str = ""
     firebase_storage_bucket: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     model_weights_path: str = "./weights/aether_sar.pth"
