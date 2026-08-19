@@ -21,11 +21,13 @@ def _ensure_firebase() -> None:
         return
     settings = get_settings()
     if not firebase_admin._apps:
-        cred = credentials.Certificate(settings.firebase_credentials_path)
-        firebase_admin.initialize_app(
-            cred,
-            {"storageBucket": settings.firebase_storage_bucket},
-        )
+        import os
+        cred_path = settings.firebase_credentials_path
+        if not os.path.exists(cred_path) and os.path.exists(f"/etc/secrets/{os.path.basename(cred_path)}"):
+            cred_path = f"/etc/secrets/{os.path.basename(cred_path)}"
+            
+        cred = credentials.Certificate(cred_path)
+        firebase_admin.initialize_app(cred)
     _firebase_initialized = True
 
 

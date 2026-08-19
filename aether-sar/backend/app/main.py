@@ -28,7 +28,13 @@ async def lifespan(app: FastAPI):
     try:
         import cloudinary
         if settings.cloudinary_url:
-            cloudinary.config(cloudinary_url=settings.cloudinary_url)
+            import urllib.parse
+            parsed = urllib.parse.urlparse(settings.cloudinary_url)
+            cloudinary.config(
+                cloud_name=parsed.hostname,
+                api_key=parsed.username,
+                api_secret=parsed.password
+            )
             print("Cloudinary initialized successfully.")
         else:
             print("Cloudinary URL not found. Skipping Cloudinary initialization.")
