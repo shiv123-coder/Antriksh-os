@@ -1,3 +1,9 @@
+import spaces
+
+@spaces.GPU
+def dummy_gpu():
+    pass
+
 """AETHER-SAR FastAPI application entry point."""
 
 from contextlib import asynccontextmanager
