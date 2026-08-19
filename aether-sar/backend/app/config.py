@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     )
 
     firebase_credentials_path: str = "./firebase-service-account.json"
+    firebase_credentials_json: str = ""
     gee_credentials_path: str = "./gee-service-account.json"
     cloudinary_url: str = ""
     firebase_storage_bucket: str = ""
