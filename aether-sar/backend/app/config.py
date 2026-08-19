@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     firebase_storage_bucket: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     model_weights_path: str = "./weights/aether_sar.pth"
+    model_weights_fallback_path: str = "./aether_sar.pth"
     use_half_precision: bool = True
     device: str = "auto"
     host: str = "0.0.0.0"

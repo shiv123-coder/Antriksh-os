@@ -27,7 +27,11 @@ def _resolve_device(device_setting: str) -> torch.device:
 def _load_model() -> tuple[DualHeadUNet, torch.device, bool]:
     settings = get_settings()
     device = _resolve_device(settings.device)
-    model = create_model(settings.model_weights_path, str(device))
+    if Path(settings.model_weights_path).is_file():
+        weights_path = settings.model_weights_path
+    else:
+        weights_path = settings.model_weights_fallback_path
+    model = create_model(weights_path, str(device))
     use_half = settings.use_half_precision and device.type == "cuda"
     if use_half:
         model = model.half()
@@ -66,7 +70,7 @@ async def run_inference(
     settings = get_settings()
     run_id = str(uuid.uuid4())[:8]
     prefix = f"aether-sar/outputs/{user_id}/{run_id}"
-    has_weights = Path(settings.model_weights_path).is_file()
+    has_weights = Path(settings.model_weights_path).is_file() or Path(settings.model_weights_fallback_path).is_file()
 
     if has_weights:
         model, device, use_half = _load_model()
