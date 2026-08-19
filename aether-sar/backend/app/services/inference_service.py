@@ -64,12 +64,12 @@ async def run_inference(
     optical = await download_image(optical_url)
 
     settings = get_settings()
-    model, device, use_half = _load_model()
     run_id = str(uuid.uuid4())[:8]
     prefix = f"aether-sar/outputs/{user_id}/{run_id}"
     has_weights = Path(settings.model_weights_path).is_file()
 
     if has_weights:
+        model, device, use_half = _load_model()
         with torch.inference_mode():
             inputs = _prepare_tensor(sar, optical, device, use_half)
             cloud_free_t, uncertainty_t = model(inputs)
