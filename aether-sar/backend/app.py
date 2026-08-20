@@ -98,7 +98,13 @@ def fetch_live(lat: float, lng: float, date_start: str, date_end: str, token: st
     settings = get_settings()
     try:
         if not ee.data.is_initialized():
-            if os.path.exists(settings.gee_credentials_path):
+            if os.environ.get("GEE_CREDENTIALS_JSON"):
+                import tempfile
+                with tempfile.NamedTemporaryFile(mode="w", delete=False, suffix=".json") as f:
+                    f.write(os.environ.get("GEE_CREDENTIALS_JSON"))
+                    gee_path = f.name
+                ee.Initialize(ee.ServiceAccountCredentials('', key_file=gee_path))
+            elif os.path.exists(settings.gee_credentials_path):
                 ee.Initialize(ee.ServiceAccountCredentials('', key_file=settings.gee_credentials_path))
             else:
                 return json.dumps({"error": "GEE credentials not found"})
