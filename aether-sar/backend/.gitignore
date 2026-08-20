@@ -4,3 +4,11 @@ __pycache__/
 gee*.json
 firebase-service-account.json
 .env
+
+# Temporary debug logs and binaries
+cloudflared.exe
+cloudflare.txt
+gradio.txt
+pinggy.txt
+lt.txt
+.gradio/
