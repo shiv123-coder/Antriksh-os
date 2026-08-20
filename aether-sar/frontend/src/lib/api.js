@@ -1,7 +1,7 @@
 import { Client } from "@gradio/client";
 
 // The Gradio Space ID instead of a traditional REST URL
-const SPACE_ID = import.meta.env.VITE_API_BASE_URL || 'ShivCore/aether-sar-backend';
+const SPACE_ID = 'ShivCore/aether-sar-backend';
 let gradioClient = null;
 
 async function getClient() {
