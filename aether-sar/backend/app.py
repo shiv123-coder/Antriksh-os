@@ -207,4 +207,4 @@ with gr.Blocks() as demo:
         hist_btn.click(get_history, inputs=[limit_in, htoken_in], outputs=[hist_out], api_name="get_history")
 
 if __name__ == '__main__':
-    demo.launch(server_name="0.0.0.0", server_port=7860)
+    demo.launch(share=True)

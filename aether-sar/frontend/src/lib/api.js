@@ -1,7 +1,7 @@
 import { Client } from "@gradio/client";
 
-// Use environment variable first. If we are running the backend locally for a demo, we can put the localtunnel/ngrok URL here!
-const SPACE_ID = import.meta.env.VITE_API_BASE_URL || 'https://gentle-camels-film.loca.lt';
+// Using Cloudflare Quick Tunnels which has no CORS issues or Warning Pages
+const SPACE_ID = 'https://propose-licence-copy-stress.trycloudflare.com';
 let gradioClient = null;
 
 async function getClient() {
