@@ -1,7 +1,7 @@
 import { Client } from "@gradio/client";
 
-// The Gradio Space ID instead of a traditional REST URL
-const SPACE_ID = 'ShivCore/aether-sar-backend';
+// Use environment variable first. If we are running the backend locally for a demo, we can put the localtunnel/ngrok URL here!
+const SPACE_ID = import.meta.env.VITE_API_BASE_URL || 'https://gentle-camels-film.loca.lt';
 let gradioClient = null;
 
 async function getClient() {
