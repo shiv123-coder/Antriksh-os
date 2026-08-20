@@ -174,7 +174,7 @@ with gr.Blocks() as demo:
         token_in = gr.Textbox(label="Firebase Token (Bearer ...)")
         predict_btn = gr.Button("Predict")
         predict_out = gr.Textbox(label="Result JSON")
-        predict_btn.click(predict, inputs=[sar_in, opt_in, token_in], outputs=[predict_out])
+        predict_btn.click(predict, inputs=[sar_in, opt_in, token_in], outputs=[predict_out], api_name="predict")
         
     with gr.Tab("Fetch Live"):
         lat_in = gr.Number(label="Latitude")
@@ -184,21 +184,21 @@ with gr.Blocks() as demo:
         ftoken_in = gr.Textbox(label="Firebase Token (Bearer ...)")
         fetch_btn = gr.Button("Fetch & Predict")
         fetch_out = gr.Textbox(label="Result JSON")
-        fetch_btn.click(fetch_live, inputs=[lat_in, lng_in, ds_in, de_in, ftoken_in], outputs=[fetch_out])
+        fetch_btn.click(fetch_live, inputs=[lat_in, lng_in, ds_in, de_in, ftoken_in], outputs=[fetch_out], api_name="fetch_live")
         
     with gr.Tab("Upload Image"):
         img_in = gr.Image(type="filepath", label="Upload Image")
         utoken_in = gr.Textbox(label="Firebase Token (Bearer ...)")
         upload_btn = gr.Button("Upload to Cloudinary")
         upload_out = gr.Textbox(label="Result JSON")
-        upload_btn.click(upload_image, inputs=[img_in, utoken_in], outputs=[upload_out])
+        upload_btn.click(upload_image, inputs=[img_in, utoken_in], outputs=[upload_out], api_name="upload_image")
         
     with gr.Tab("History"):
         limit_in = gr.Number(value=20, label="Limit")
         htoken_in = gr.Textbox(label="Firebase Token (Bearer ...)")
         hist_btn = gr.Button("Get History")
         hist_out = gr.Textbox(label="Result JSON")
-        hist_btn.click(get_history, inputs=[limit_in, htoken_in], outputs=[hist_out])
+        hist_btn.click(get_history, inputs=[limit_in, htoken_in], outputs=[hist_out], api_name="get_history")
 
 if __name__ == '__main__':
     demo.launch(server_name="0.0.0.0", server_port=7860)
