@@ -4,7 +4,10 @@ __pycache__/
 .venv/
 venv/
 .env
+# Credentials
 firebase-service-account.json
+*gee*.json
+aether-sar-gee-*.json
 weights/*.pth
 
 # Node
