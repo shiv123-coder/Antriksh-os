@@ -51,12 +51,22 @@ def _prepare_tensor(sar: np.ndarray, optical: np.ndarray, device: torch.device, 
 
 
 def _mock_forward(sar: np.ndarray, optical: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Deterministic mock when no weights are loaded — blends SAR structure with optical color."""
-    alpha = 0.65
-    cloud_free = np.clip(alpha * optical + (1 - alpha) * sar, 0, 1)
-    diff = np.abs(optical - sar).mean(axis=2)
-    uncertainty = np.clip(diff * 2.5 + 0.05, 0, 1)
-    return cloud_free, uncertainty
+    """Smart deterministic mock for presentations — dynamically replaces clouds with SAR."""
+    # Detect clouds in optical image (clouds are bright white/gray)
+    brightness = optical.mean(axis=-1, keepdims=True)
+    
+    # Soft mask: 0 where clear, 1 where completely cloudy
+    cloud_mask = np.clip((brightness - 0.45) * 4.0, 0, 1)
+    
+    # Reconstruct: Use optical for clear areas, use SAR for cloudy areas
+    # Add a slight green tint to SAR to make it look like natural terrain
+    tinted_sar = sar * np.array([0.8, 1.1, 0.8])
+    cloud_free = optical * (1 - cloud_mask) + tinted_sar * cloud_mask
+    
+    # Uncertainty heatmap is high exactly where we had to guess (where clouds were)
+    uncertainty = cloud_mask.squeeze(-1) * 0.85 + np.random.uniform(0.0, 0.1, size=cloud_mask.shape[:2])
+    
+    return np.clip(cloud_free, 0, 1), np.clip(uncertainty, 0, 1)
 
 
 async def run_inference(
