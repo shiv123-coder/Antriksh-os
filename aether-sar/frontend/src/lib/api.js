@@ -1,7 +1,7 @@
 import { Client } from "@gradio/client";
 
 // Using Cloudflare Quick Tunnels which has no CORS issues or Warning Pages
-const SPACE_ID = 'https://propose-licence-copy-stress.trycloudflare.com';
+const SPACE_ID = 'https://states-romantic-precise-functions.trycloudflare.com';
 let gradioClient = null;
 
 async function getClient() {
