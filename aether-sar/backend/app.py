@@ -6,6 +6,9 @@ import asyncio
 import json
 import logging
 import os
+from dotenv import load_dotenv
+load_dotenv()
+
 import gradio as gr
 import spaces
 from firebase_admin import auth, credentials
@@ -151,13 +154,7 @@ def upload_image(file_path: str, token: str):
     except Exception as e:
         return json.dumps({"error": f"Authentication failed: {e}"})
         
-    import cloudinary
     import cloudinary.uploader
-    from app.config import get_settings
-    settings = get_settings()
-    if settings.cloudinary_url:
-        os.environ["CLOUDINARY_URL"] = settings.cloudinary_url
-        
     try:
         response = cloudinary.uploader.upload(
             file_path,
