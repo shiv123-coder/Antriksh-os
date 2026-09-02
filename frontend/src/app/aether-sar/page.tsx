@@ -4,9 +4,40 @@ import { useState } from "react";
 import { CloudRain, Upload, MapPin, Activity, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import Image from "next/image";
 
 export default function AetherSarPage() {
   const [activeTab, setActiveTab] = useState("live");
+  const [lat, setLat] = useState("15.5204");
+  const [lng, setLng] = useState("73.8567");
+  const [dateStart, setDateStart] = useState("2026-08-14");
+  const [dateEnd, setDateEnd] = useState("2026-08-21");
+  const [isLoading, setIsLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  const handleFetch = async () => {
+    setIsLoading(true);
+    setResult(null);
+    try {
+      const res = await fetch("http://localhost:8000/api/fetch_live", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lat: parseFloat(lat),
+          lng: parseFloat(lng),
+          date_start: dateStart,
+          date_end: dateEnd
+        })
+      });
+      const data = await res.json();
+      if (res.ok) setResult(data);
+      else alert("Error: " + data.detail);
+    } catch (err) {
+      alert("Failed to connect to AETHER-SAR Backend on port 8000");
+    } finally {
+      setIsLoading(false);
+    }
+  };
   
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 font-sans selection:bg-blue-500/30">
@@ -65,19 +96,19 @@ export default function AetherSarPage() {
                   <div>
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coordinates</label>
                     <div className="grid grid-cols-2 gap-3">
-                      <input type="text" placeholder="Latitude" defaultValue="15.5204" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
-                      <input type="text" placeholder="Longitude" defaultValue="73.8567" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
+                      <input type="text" value={lat} onChange={e => setLat(e.target.value)} placeholder="Latitude" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
+                      <input type="text" value={lng} onChange={e => setLng(e.target.value)} placeholder="Longitude" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
                     </div>
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Time Window (7 Days)</label>
                     <div className="grid grid-cols-2 gap-3">
-                      <input type="date" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]" />
-                      <input type="date" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]" />
+                      <input type="date" value={dateStart} onChange={e => setDateStart(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]" />
+                      <input type="date" value={dateEnd} onChange={e => setDateEnd(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]" />
                     </div>
                   </div>
-                  <button className="w-full mt-4 bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 active:scale-[0.98]">
-                    Fetch & Remove Clouds
+                  <button onClick={handleFetch} disabled={isLoading} className="w-full mt-4 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:opacity-50 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 active:scale-[0.98]">
+                    {isLoading ? "Fetching Satellite Data..." : "Fetch & Remove Clouds"}
                   </button>
                 </div>
               ) : (
@@ -117,13 +148,39 @@ export default function AetherSarPage() {
 
           {/* Main Visualizer */}
           <div className="lg:col-span-2 space-y-6">
-            <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden h-[600px] flex items-center justify-center">
-              <div className="text-center">
-                <div className="w-16 h-16 rounded-full bg-slate-800/50 border border-slate-700 flex items-center justify-center mx-auto mb-4 animate-pulse">
-                  <CloudRain className="w-8 h-8 text-slate-500" />
+            <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden min-h-[600px] flex flex-col items-center justify-center p-8">
+              {isLoading ? (
+                <div className="text-center">
+                  <div className="w-16 h-16 rounded-full bg-slate-800/50 border border-slate-700 flex items-center justify-center mx-auto mb-4 animate-pulse">
+                    <CloudRain className="w-8 h-8 text-blue-500 animate-bounce" />
+                  </div>
+                  <p className="text-slate-400 font-medium">Processing Terabytes of Radar Data...</p>
                 </div>
-                <p className="text-slate-400">Awaiting data fetch or upload...</p>
-              </div>
+              ) : result ? (
+                <div className="w-full h-full flex flex-col gap-4 animate-in fade-in">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
+                      <div className="p-2 bg-slate-800 text-xs font-medium text-slate-400 uppercase text-center">SAR Input</div>
+                      <img src={result.sar_url || "/placeholder.jpg"} className="w-full h-64 object-cover" alt="SAR" />
+                    </div>
+                    <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
+                      <div className="p-2 bg-slate-800 text-xs font-medium text-slate-400 uppercase text-center">Optical Input (Cloudy)</div>
+                      <img src={result.optical_url || "/placeholder.jpg"} className="w-full h-64 object-cover" alt="Optical" />
+                    </div>
+                  </div>
+                  <div className="rounded-xl overflow-hidden border-2 border-blue-500/50 bg-slate-900 shadow-xl shadow-blue-500/10">
+                    <div className="p-2 bg-blue-900/20 text-sm font-bold text-blue-400 uppercase text-center">Cloud-Free Reconstruction</div>
+                    <img src={result.cloud_free_url} className="w-full h-96 object-cover" alt="Cloud Free" />
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center">
+                  <div className="w-16 h-16 rounded-full bg-slate-800/50 border border-slate-700 flex items-center justify-center mx-auto mb-4">
+                    <CloudRain className="w-8 h-8 text-slate-500" />
+                  </div>
+                  <p className="text-slate-400">Awaiting data fetch or upload...</p>
+                </div>
+              )}
             </div>
           </div>
           

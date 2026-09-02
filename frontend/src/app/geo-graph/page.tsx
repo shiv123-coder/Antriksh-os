@@ -7,6 +7,32 @@ import { motion } from "framer-motion";
 
 export default function GeoGraphPage() {
   const [activeTab, setActiveTab] = useState("routing");
+  const [startNode, setStartNode] = useState("10");
+  const [endNode, setEndNode] = useState("25");
+  const [isLoading, setIsLoading] = useState(false);
+  const [routeData, setRouteData] = useState<any>(null);
+
+  const handleRoute = async () => {
+    setIsLoading(true);
+    setRouteData(null);
+    try {
+      const res = await fetch("http://localhost:8001/api/route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          start_node: parseInt(startNode),
+          end_node: parseInt(endNode)
+        })
+      });
+      const data = await res.json();
+      if (res.ok) setRouteData(data);
+      else alert("Error: " + data.detail);
+    } catch (err) {
+      alert("Failed to connect to GEO-GRAPH Backend on port 8001");
+    } finally {
+      setIsLoading(false);
+    }
+  };
   
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 font-sans selection:bg-orange-500/30">
@@ -66,18 +92,18 @@ export default function GeoGraphPage() {
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Evacuation Start</label>
                     <div className="relative">
                       <Crosshair className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
-                      <input type="text" placeholder="Select node on map..." className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-orange-500 transition-colors" />
+                      <input type="text" value={startNode} onChange={e => setStartNode(e.target.value)} placeholder="Start Node ID (e.g. 10)" className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-orange-500 transition-colors" />
                     </div>
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Destination (Safe Zone)</label>
                     <div className="relative">
                       <ShieldAlert className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
-                      <input type="text" placeholder="Select node on map..." className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-orange-500 transition-colors" />
+                      <input type="text" value={endNode} onChange={e => setEndNode(e.target.value)} placeholder="End Node ID (e.g. 25)" className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-orange-500 transition-colors" />
                     </div>
                   </div>
-                  <button className="w-full mt-4 bg-orange-600 hover:bg-orange-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-orange-500/20 active:scale-[0.98]">
-                    Compute Dijkstra A* Route
+                  <button onClick={handleRoute} disabled={isLoading} className="w-full mt-4 bg-orange-600 hover:bg-orange-500 disabled:bg-orange-800 disabled:opacity-50 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-orange-500/20 active:scale-[0.98]">
+                    {isLoading ? "Computing Route..." : "Compute Dijkstra A* Route"}
                   </button>
                 </div>
               ) : (
@@ -121,16 +147,47 @@ export default function GeoGraphPage() {
 
           {/* Main Visualizer (Mocked for now) */}
           <div className="lg:col-span-2 space-y-6">
-            <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden h-[600px] flex items-center justify-center">
+            <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden min-h-[600px] flex items-center justify-center">
               <div className="absolute inset-0 bg-[url('https://api.mapbox.com/styles/v1/mapbox/dark-v10/static/77.575,12.975,12/1000x800?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4M296YTAyZ3ozM3A4MnhrZW9rZnEifQ.uT0r_U8V1Wv7h5x2w-W-gQ')] bg-cover bg-center opacity-40 mix-blend-screen" />
               
               <div className="relative z-10 text-center">
-                <div className="w-16 h-16 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
-                  <Map className="w-8 h-8 text-orange-500" />
-                </div>
-                <p className="text-slate-300 font-medium bg-slate-900/80 px-4 py-2 rounded-lg backdrop-blur-md inline-block">
-                  Awaiting graph data and Leaflet maps integration...
-                </p>
+                {isLoading ? (
+                  <>
+                    <div className="w-16 h-16 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center mx-auto mb-4 backdrop-blur-md animate-pulse">
+                      <Map className="w-8 h-8 text-orange-500 animate-spin" />
+                    </div>
+                    <p className="text-orange-400 font-medium bg-slate-900/80 px-4 py-2 rounded-lg backdrop-blur-md inline-block">
+                      Running Graph Analytics...
+                    </p>
+                  </>
+                ) : routeData ? (
+                  <>
+                    <div className="w-16 h-16 rounded-full bg-green-500/20 border border-green-500/50 flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
+                      <ShieldAlert className="w-8 h-8 text-green-400" />
+                    </div>
+                    <div className="bg-slate-900/90 p-6 rounded-xl backdrop-blur-md border border-slate-700 text-left w-80 max-h-96 overflow-y-auto">
+                      <h4 className="text-green-400 font-bold mb-2">Route Found!</h4>
+                      <p className="text-sm text-slate-300 mb-4">Evacuation Path Generated:</p>
+                      <div className="font-mono text-xs text-slate-400 flex flex-wrap gap-2">
+                        {routeData.path.map((node: any, i: number) => (
+                          <span key={i} className="bg-slate-800 px-2 py-1 rounded">
+                            {typeof node === 'object' ? `(${node[0]},${node[1]})` : node}
+                            {i < routeData.path.length - 1 && " →"}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-16 h-16 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
+                      <Map className="w-8 h-8 text-orange-500" />
+                    </div>
+                    <p className="text-slate-300 font-medium bg-slate-900/80 px-4 py-2 rounded-lg backdrop-blur-md inline-block">
+                      Awaiting graph data and Leaflet maps integration...
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           </div>
