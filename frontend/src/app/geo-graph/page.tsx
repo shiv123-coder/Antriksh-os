@@ -25,7 +25,8 @@ export default function GeoGraphPage() {
     setLoadingPhase("Computing Optimal Dijkstra A* Route...");
 
     try {
-      const res = await fetch("http://localhost:8001/api/route", {
+      const apiUrl = process.env.NEXT_PUBLIC_GEOGRAPH_API_URL || "http://localhost:8001";
+      const res = await fetch(`${apiUrl}/api/route`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -37,7 +38,7 @@ export default function GeoGraphPage() {
       if (res.ok) setRouteData(data);
       else alert("Error: " + data.detail);
     } catch (err) {
-      alert("Failed to connect to GEO-GRAPH Backend on port 8001");
+      alert(`Failed to connect to GEO-GRAPH Backend on ${process.env.NEXT_PUBLIC_GEOGRAPH_API_URL || "port 8001"}`);
     } finally {
       setIsLoading(false);
     }
