@@ -120,10 +120,10 @@ export default function GeoGraphPage() {
                   <div>
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Disaster Scenario</label>
                     <select className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-orange-500 transition-colors appearance-none">
-                      <option>🌊 Monsoon Flood - Silk Board</option>
-                      <option>🌉 Bridge Collapse - KR Puram</option>
-                      <option>🚧 Landslide - Hebbal Flyover</option>
-                      <option>💥 Multi-Point ORR Cascade</option>
+                      <option>🌊 Mula-Mutha River Overflow (Deccan)</option>
+                      <option>🌉 Hinjewadi IT Park Gridlock</option>
+                      <option>🚧 Pune-Mumbai Expressway Landslide</option>
+                      <option>💥 Swargate Junction Flash Flood</option>
                     </select>
                   </div>
                   <button className="w-full mt-4 bg-red-600 hover:bg-red-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-red-500/20 active:scale-[0.98]">
@@ -157,7 +157,7 @@ export default function GeoGraphPage() {
           {/* Main Visualizer (Mocked for now) */}
           <div className="lg:col-span-2 space-y-6">
             <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden min-h-[600px] flex items-center justify-center">
-              <div className="absolute inset-0 bg-[url('https://api.mapbox.com/styles/v1/mapbox/dark-v10/static/77.575,12.975,12/1000x800?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4M296YTAyZ3ozM3A4MnhrZW9rZnEifQ.uT0r_U8V1Wv7h5x2w-W-gQ')] bg-cover bg-center opacity-40 mix-blend-screen" />
+              <div className="absolute inset-0 bg-[url('https://api.mapbox.com/styles/v1/mapbox/dark-v10/static/73.8567,18.5204,12/1000x800?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4M296YTAyZ3ozM3A4MnhrZW9rZnEifQ.uT0r_U8V1Wv7h5x2w-W-gQ')] bg-cover bg-center opacity-40 mix-blend-screen" />
               
               <div className="relative z-10 text-center flex flex-col items-center">
                 {isLoading ? (
