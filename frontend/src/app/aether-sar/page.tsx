@@ -19,7 +19,8 @@ export default function AetherSarPage() {
     setIsLoading(true);
     setResult(null);
     try {
-      const res = await fetch("http://localhost:8000/api/fetch_live", {
+      const apiUrl = process.env.NEXT_PUBLIC_AETHER_API_URL || "http://localhost:8000";
+      const res = await fetch(`${apiUrl}/api/fetch_live`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -33,7 +34,7 @@ export default function AetherSarPage() {
       if (res.ok) setResult(data);
       else alert("Error: " + data.detail);
     } catch (err) {
-      alert("Failed to connect to AETHER-SAR Backend on port 8000");
+      alert(`Failed to connect to AETHER-SAR Backend on ${process.env.NEXT_PUBLIC_AETHER_API_URL || "port 8000"}`);
     } finally {
       setIsLoading(false);
     }
