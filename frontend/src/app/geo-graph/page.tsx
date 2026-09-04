@@ -10,11 +10,20 @@ export default function GeoGraphPage() {
   const [startNode, setStartNode] = useState("10");
   const [endNode, setEndNode] = useState("25");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingPhase, setLoadingPhase] = useState("");
   const [routeData, setRouteData] = useState<any>(null);
 
   const handleRoute = async () => {
     setIsLoading(true);
     setRouteData(null);
+    
+    // Simulate pipeline integration phases for UI demonstration
+    setLoadingPhase("Calling AETHER-SAR: Removing Cloud Cover...");
+    await new Promise(r => setTimeout(r, 1500));
+    setLoadingPhase("Extracting Topological Road Network...");
+    await new Promise(r => setTimeout(r, 1000));
+    setLoadingPhase("Computing Optimal Dijkstra A* Route...");
+
     try {
       const res = await fetch("http://localhost:8001/api/route", {
         method: "POST",
@@ -103,7 +112,7 @@ export default function GeoGraphPage() {
                     </div>
                   </div>
                   <button onClick={handleRoute} disabled={isLoading} className="w-full mt-4 bg-orange-600 hover:bg-orange-500 disabled:bg-orange-800 disabled:opacity-50 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-orange-500/20 active:scale-[0.98]">
-                    {isLoading ? "Computing Route..." : "Compute Dijkstra A* Route"}
+                    {isLoading ? "Running Pipeline..." : "Compute Safe Route"}
                   </button>
                 </div>
               ) : (
@@ -150,16 +159,34 @@ export default function GeoGraphPage() {
             <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden min-h-[600px] flex items-center justify-center">
               <div className="absolute inset-0 bg-[url('https://api.mapbox.com/styles/v1/mapbox/dark-v10/static/77.575,12.975,12/1000x800?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4M296YTAyZ3ozM3A4MnhrZW9rZnEifQ.uT0r_U8V1Wv7h5x2w-W-gQ')] bg-cover bg-center opacity-40 mix-blend-screen" />
               
-              <div className="relative z-10 text-center">
+              <div className="relative z-10 text-center flex flex-col items-center">
                 {isLoading ? (
-                  <>
-                    <div className="w-16 h-16 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center mx-auto mb-4 backdrop-blur-md animate-pulse">
-                      <Map className="w-8 h-8 text-orange-500 animate-spin" />
+                  <div className="animate-in fade-in zoom-in duration-300">
+                    <div className="w-16 h-16 rounded-full bg-slate-800/90 border border-orange-500/50 flex items-center justify-center mx-auto mb-6 backdrop-blur-md shadow-[0_0_30px_rgba(249,115,22,0.3)]">
+                      <Map className="w-8 h-8 text-orange-500 animate-pulse" />
                     </div>
-                    <p className="text-orange-400 font-medium bg-slate-900/80 px-4 py-2 rounded-lg backdrop-blur-md inline-block">
-                      Running Graph Analytics...
-                    </p>
-                  </>
+                    
+                    <div className="bg-slate-900/90 p-5 rounded-xl backdrop-blur-md border border-slate-700 text-left min-w-[320px]">
+                      <div className="flex items-center gap-3 mb-4">
+                        <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("AETHER") ? "bg-blue-500 animate-ping" : "bg-emerald-500"}`} />
+                        <span className={`text-sm font-medium ${loadingPhase.includes("AETHER") ? "text-blue-400" : "text-emerald-400"}`}>
+                          1. AETHER-SAR Cloud Removal
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 mb-4">
+                        <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("Topological") ? "bg-orange-500 animate-ping" : loadingPhase.includes("Route") ? "bg-emerald-500" : "bg-slate-700"}`} />
+                        <span className={`text-sm font-medium ${loadingPhase.includes("Topological") ? "text-orange-400" : loadingPhase.includes("Route") ? "text-emerald-400" : "text-slate-500"}`}>
+                          2. Network Extraction
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("Route") ? "bg-orange-500 animate-ping" : "bg-slate-700"}`} />
+                        <span className={`text-sm font-medium ${loadingPhase.includes("Route") ? "text-orange-400" : "text-slate-500"}`}>
+                          3. Dijkstra A* Routing
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 ) : routeData ? (
                   <>
                     <div className="w-16 h-16 rounded-full bg-green-500/20 border border-green-500/50 flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
