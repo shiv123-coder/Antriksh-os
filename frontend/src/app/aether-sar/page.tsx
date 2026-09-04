@@ -8,8 +8,8 @@ import Image from "next/image";
 
 export default function AetherSarPage() {
   const [activeTab, setActiveTab] = useState("live");
-  const [lat, setLat] = useState("15.5204");
-  const [lng, setLng] = useState("73.8567");
+  const [lat, setLat] = useState("12.9716");
+  const [lng, setLng] = useState("77.5946");
   const [dateStart, setDateStart] = useState("2026-08-14");
   const [dateEnd, setDateEnd] = useState("2026-08-21");
   const [isLoading, setIsLoading] = useState(false);
