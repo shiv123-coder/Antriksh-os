@@ -40,8 +40,8 @@ def compute_route(request: RouteRequest):
     # 1. Pipeline Integration: Call AETHER-SAR for cloud removal
     try:
         aether_payload = {
-            "lat": 15.5204,
-            "lng": 73.8567,
+            "lat": 12.9716,
+            "lng": 77.5946,
             "date_start": "2026-08-14",
             "date_end": "2026-08-21"
         }
