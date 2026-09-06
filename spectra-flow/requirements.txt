@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+numpy
+pydantic
+pillow
+opencv-python-headless
+httpx
+torch
+onnx
+onnxruntime
+cloudinary
+python-dotenv

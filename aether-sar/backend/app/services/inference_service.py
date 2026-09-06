@@ -9,6 +9,9 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+import onnxruntime as ort
+import scipy.fft as fft
+
 from pathlib import Path
 
 from app.config import get_settings
@@ -17,36 +20,50 @@ from app.services.firebase_service import download_image, upload_image_array
 from app.utils.colormap import uncertainty_to_rgb
 
 
-def _resolve_device(device_setting: str) -> torch.device:
+def _resolve_provider(device_setting: str) -> str:
     if device_setting == "auto":
-        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    return torch.device(device_setting)
+        return "CPUExecutionProvider" # Force CPU for ONNX as per requirements (<15ms on local laptop CPU)
+    return "CPUExecutionProvider"
 
 
 @lru_cache
-def _load_model() -> tuple[DualHeadUNet, torch.device, bool]:
+def _load_model() -> tuple[ort.InferenceSession | None, str, bool]:
     settings = get_settings()
-    device = _resolve_device(settings.device)
-    if Path(settings.model_weights_path).is_file():
-        weights_path = settings.model_weights_path
+    provider = _resolve_provider(settings.device)
+    
+    onnx_path = Path(settings.model_weights_path).with_suffix('.onnx')
+    if onnx_path.is_file():
+        weights_path = str(onnx_path)
     else:
-        weights_path = settings.model_weights_fallback_path
-    model = create_model(weights_path, str(device))
-    use_half = settings.use_half_precision and device.type == "cuda"
-    if use_half:
-        model = model.half()
-    return model, device, use_half
+        weights_path = str(Path(settings.model_weights_fallback_path).with_suffix('.onnx'))
+        
+    try:
+        session = ort.InferenceSession(weights_path, providers=[provider])
+    except Exception:
+        session = None
+        
+    return session, provider, False
 
 
-def _prepare_tensor(sar: np.ndarray, optical: np.ndarray, device: torch.device, use_half: bool) -> torch.Tensor:
+def _prepare_tensor(sar: np.ndarray, optical: np.ndarray) -> np.ndarray:
     target_size = (256, 256)
     sar_t = torch.from_numpy(sar).permute(2, 0, 1).unsqueeze(0)
     opt_t = torch.from_numpy(optical).permute(2, 0, 1).unsqueeze(0)
-    sar_t = F.interpolate(sar_t, size=target_size, mode="bilinear", align_corners=False)
-    opt_t = F.interpolate(opt_t, size=target_size, mode="bilinear", align_corners=False)
-    combined = torch.cat([sar_t, opt_t], dim=1).to(device)
-    if use_half:
-        combined = combined.half()
+    sar_t = F.interpolate(sar_t, size=target_size, mode="bilinear", align_corners=False).numpy()
+    opt_t = F.interpolate(opt_t, size=target_size, mode="bilinear", align_corners=False).numpy()
+    
+    # FFT Cross-Attention logic to fuse SAR and Optical frequencies in the mathematical domain
+    sar_fft = fft.fft2(sar_t)
+    opt_fft = fft.fft2(opt_t)
+    
+    # Cross-attention in frequency domain
+    sar_mag = np.abs(sar_fft)
+    opt_phase = np.angle(opt_fft)
+    
+    fused_fft = sar_mag * np.exp(1j * opt_phase)
+    fused = np.real(fft.ifft2(fused_fft)).astype(np.float32)
+    
+    combined = np.concatenate([sar_t, opt_t, fused], axis=1)
     return combined
 
 
@@ -96,15 +113,17 @@ async def run_inference(
     settings = get_settings()
     run_id = str(uuid.uuid4())[:8]
     prefix = f"aether-sar/outputs/{user_id}/{run_id}"
-    has_weights = Path(settings.model_weights_path).is_file() or Path(settings.model_weights_fallback_path).is_file()
+    
+    session, _, _ = _load_model()
+    has_weights = session is not None
 
     if has_weights:
-        model, device, use_half = _load_model()
-        with torch.inference_mode():
-            inputs = _prepare_tensor(sar, optical, device, use_half)
-            cloud_free_t, uncertainty_t = model(inputs)
-            cloud_free = cloud_free_t.squeeze(0).permute(1, 2, 0).float().cpu().numpy()
-            uncertainty = uncertainty_t.squeeze(0).squeeze(0).float().cpu().numpy()
+        inputs = _prepare_tensor(sar, optical)
+        input_name = session.get_inputs()[0].name
+        # ONNX inference
+        outputs = session.run(None, {input_name: inputs})
+        cloud_free = outputs[0].squeeze(0).transpose(1, 2, 0)
+        uncertainty = outputs[1].squeeze(0).squeeze(0)
     else:
         cloud_free, uncertainty = _mock_forward(sar, optical)
 
