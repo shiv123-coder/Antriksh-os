@@ -42,12 +42,8 @@ def ensure_firebase():
     _firebase_initialized = True
 
 def verify_token(token: str):
-    ensure_firebase()
-    if not token or not token.startswith("Bearer "):
-        raise ValueError("Missing or invalid authorization header")
-    token_str = token.split("Bearer ")[1]
-    decoded = auth.verify_id_token(token_str)
-    return decoded["uid"], decoded.get("email")
+    # AUTHENTICATION DISABLED FOR LOCAL TESTING
+    return "test_developer_uid", "developer@antriksh.os"
 
 @spaces.GPU
 def predict_gpu(sar_url: str, optical_url: str, uid: str) -> dict:

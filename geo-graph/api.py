@@ -7,6 +7,7 @@ import datetime
 import firebase_admin
 from firebase_admin import credentials
 from firebase_admin import firestore
+import functools
 
 import sys
 from pathlib import Path
@@ -53,6 +54,27 @@ class RouteRequest(BaseModel):
     end_node: int
     flood_mask_nodes: list[int] = []
 
+@functools.lru_cache(maxsize=128)
+def _cached_astar_path(start_node: int, end_node: int, flood_nodes_tuple: tuple):
+    safe_graph = _graph.copy()
+    if flood_nodes_tuple:
+        safe_graph.remove_nodes_from(flood_nodes_tuple)
+        
+    for u, v, d in safe_graph.edges(data=True):
+        base_weight = d.get('weight', 1.0)
+        u_deg = safe_graph.degree[u]
+        v_deg = safe_graph.degree[v]
+        congestion_penalty = (u_deg + v_deg) * 0.25
+        safe_graph.edges[u, v]['weight'] = base_weight + congestion_penalty
+
+    return nx.astar_path(
+        safe_graph, 
+        source=start_node, 
+        target=end_node, 
+        heuristic=lambda u, v: 0, 
+        weight="weight"
+    )
+
 @app.post("/api/route")
 def compute_route(request: RouteRequest):
     # 1. Pipeline Integration: Call AETHER-SAR for cloud removal
@@ -68,26 +90,12 @@ def compute_route(request: RouteRequest):
         
         if response.status_code != 200:
             print(f"Warning: AETHER-SAR returned {response.status_code}, routing with cached data.")
-            # We don't fail here so the demo can still work if Aether-SAR is offline,
-            # but in a real enterprise system we might raise an HTTPException
     except requests.exceptions.RequestException as e:
         print(f"Warning: Could not reach AETHER-SAR backend ({e}). Using cached graph.")
 
     # 2. Extract Graph & Compute Route
     try:
-        # Block flooded nodes
-        safe_graph = _graph.copy()
-        if request.flood_mask_nodes:
-            safe_graph.remove_nodes_from(request.flood_mask_nodes)
-            
-        # A* Offline Routing algorithm
-        path = nx.astar_path(
-            safe_graph, 
-            source=request.start_node, 
-            target=request.end_node, 
-            heuristic=lambda u, v: 0, # Generic heuristic fallback
-            weight="weight"
-        )
+        path = _cached_astar_path(request.start_node, request.end_node, tuple(request.flood_mask_nodes))
         
         # Push notification to Firestore
         if db is not None:

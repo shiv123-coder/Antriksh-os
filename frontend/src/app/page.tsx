@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { ShieldAlert, CloudRain, Droplets, Map, ChevronRight } from "lucide-react";
+import { ShieldAlert, CloudRain, Droplets, Map, ChevronRight, User, Users, Lock, LogOut } from "lucide-react";
 import Link from "next/link";
 import { SystemRequirements } from "@/components/SystemRequirements";
 const modules = [
@@ -55,12 +56,65 @@ const modules = [
 ];
 
 export default function Home() {
+  const [role, setRole] = useState<string | null>(null);
+
+  const filteredModules = modules.filter(m => {
+    if (role === 'COMMANDER') return true;
+    if (role === 'RESPONDER' && m.id === 'geo-graph') return true;
+    if (role === 'AGRONOMIST' && m.id === 'spectra-flow') return true;
+    return false;
+  });
+
+  if (!role) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 selection:bg-indigo-500/30">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-indigo-600/20 blur-[120px] rounded-full pointer-events-none" />
+        
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center mb-12 z-10">
+          <h1 className="text-5xl font-bold text-white mb-4">ANTARIKSH-OS</h1>
+          <p className="text-slate-400">Select your authorization clearance level</p>
+        </motion.div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-4xl z-10">
+          {/* Commander */}
+          <button onClick={() => setRole('COMMANDER')} className="p-8 rounded-2xl border border-indigo-500/30 bg-slate-900/50 hover:bg-indigo-900/20 hover:border-indigo-500 transition-all group text-left">
+            <ShieldAlert className="w-10 h-10 text-indigo-500 mb-4 group-hover:scale-110 transition-transform" />
+            <h3 className="text-xl font-bold text-white mb-2">HQ Commander</h3>
+            <p className="text-sm text-slate-400">Master Access. Controls Aether-SAR, Spectra-Flow, and Geo-Graph.</p>
+          </button>
+
+          {/* Responder */}
+          <button onClick={() => setRole('RESPONDER')} className="p-8 rounded-2xl border border-orange-500/30 bg-slate-900/50 hover:bg-orange-900/20 hover:border-orange-500 transition-all group text-left">
+            <Users className="w-10 h-10 text-orange-500 mb-4 group-hover:scale-110 transition-transform" />
+            <h3 className="text-xl font-bold text-white mb-2">Field Responder</h3>
+            <p className="text-sm text-slate-400">Emergency Access. View evacuation routes via Geo-Graph.</p>
+          </button>
+
+          {/* Agronomist */}
+          <button onClick={() => setRole('AGRONOMIST')} className="p-8 rounded-2xl border border-emerald-500/30 bg-slate-900/50 hover:bg-emerald-900/20 hover:border-emerald-500 transition-all group text-left">
+            <Droplets className="w-10 h-10 text-emerald-500 mb-4 group-hover:scale-110 transition-transform" />
+            <h3 className="text-xl font-bold text-white mb-2">Agronomist</h3>
+            <p className="text-sm text-slate-400">Civilian Access. Run biophysical PROSAIL models via Spectra-Flow.</p>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 font-sans selection:bg-indigo-500/30 relative overflow-hidden">
       {/* Background glow effects */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-indigo-600/20 blur-[120px] rounded-full pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-blue-600/10 blur-[100px] rounded-full pointer-events-none" />
       
+      {/* Navbar with Logout */}
+      <div className="absolute top-6 right-8 z-50">
+        <button onClick={() => setRole(null)} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 hover:border-red-500 hover:text-red-400 transition-colors text-sm font-medium text-slate-400">
+          <LogOut className="w-4 h-4" />
+          Logout ({role})
+        </button>
+      </div>
+
       <main className="max-w-7xl mx-auto px-6 py-20 relative z-10 flex flex-col items-center">
         
         <motion.div 
@@ -81,13 +135,12 @@ export default function Home() {
             ANTARIKSH-OS
           </h1>
           <p className="text-xl text-slate-400 max-w-2xl mx-auto font-light">
-            AI-Powered Real-Time Decision System. <br/>
-            <span className="text-slate-300 font-medium">15ms Inference | 60+ FPS | CPU Only | Offline</span>
+            Authorized Clearance: <span className="text-white font-semibold">{role}</span>
           </p>
         </motion.div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-5xl">
-          {modules.map((mod, i) => (
+          {filteredModules.map((mod, i) => (
             <motion.div
               key={mod.id}
               initial={{ opacity: 0, y: 20 }}
