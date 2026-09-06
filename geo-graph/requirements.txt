@@ -53,3 +53,4 @@ python-dotenv>=1.0.0
 
 gudhi
 geopandas
+firebase-admin

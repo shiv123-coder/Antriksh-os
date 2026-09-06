@@ -3,6 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import networkx as nx
 import requests
+import datetime
+import firebase_admin
+from firebase_admin import credentials
+from firebase_admin import firestore
 
 import sys
 from pathlib import Path
@@ -11,6 +15,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config
 
 app = FastAPI(title="GEO-GRAPH Topological Routing API")
+
+# Initialize Firebase Admin SDK
+try:
+    cred = credentials.Certificate(str(Path(__file__).resolve().parent.parent / "firebase-service-account.json"))
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app(cred)
+    db = firestore.client()
+except Exception as e:
+    print(f"Warning: Could not initialize Firebase Admin SDK. Notifications will not be sent. Error: {e}")
+    db = None
 
 app.add_middleware(
     CORSMiddleware,
@@ -74,6 +88,23 @@ def compute_route(request: RouteRequest):
             heuristic=lambda u, v: 0, # Generic heuristic fallback
             weight="weight"
         )
+        
+        # Push notification to Firestore
+        if db is not None:
+            try:
+                notification = {
+                    "module": "GEO-GRAPH",
+                    "timestamp": datetime.datetime.utcnow(),
+                    "message": "Evacuation route computed successfully.",
+                    "route_nodes": path,
+                    "start_node": request.start_node,
+                    "end_node": request.end_node,
+                    "flood_nodes_avoided": len(request.flood_mask_nodes)
+                }
+                db.collection("notifications").add(notification)
+            except Exception as e:
+                print(f"Warning: Failed to push notification to Firestore: {e}")
+
         return {"path": path, "status": "success", "pipeline_integrated": True}
     except nx.NetworkXNoPath:
         raise HTTPException(status_code=404, detail="No path found (path may be blocked by flood mask)")

@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Restrict write access to authenticated backend edge devices (using Firebase Admin SDK bypasses these rules anyway, but it's good practice to deny writes from clients).
+    // Allow read access for authenticated frontend dashboard users for predictions, system_logs, and notifications.
+    match /predictions/{document} {
+      allow read: if request.auth != null;
+      allow write: if false; // Backend uses Admin SDK which bypasses rules
+    }
+    
+    match /system_logs/{document} {
+      allow read: if request.auth != null;
+      allow write: if false; // Backend uses Admin SDK which bypasses rules
+    }
+    
+    match /notifications/{document} {
+      allow read: if request.auth != null;
+      allow write: if false; // Backend uses Admin SDK which bypasses rules
+    }
+    
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
