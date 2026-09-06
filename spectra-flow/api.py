@@ -24,8 +24,22 @@ from dotenv import load_dotenv
 load_dotenv()
 import cloudinary
 import cloudinary.uploader
+import firebase_admin
+from firebase_admin import credentials
+from firebase_admin import firestore
+import datetime
 
 ROOT = Path(__file__).resolve().parent
+
+# Initialize Firebase Admin SDK
+try:
+    cred = credentials.Certificate(str(ROOT.parent / "firebase-service-account.json"))
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app(cred)
+    db = firestore.client()
+except Exception as e:
+    print(f"Warning: Could not initialize Firebase Admin SDK. Notifications will not be sent. Error: {e}")
+    db = None
 ONNX_FP32 = ROOT / "spectra_flow.onnx"
 ONNX_INT8 = ROOT / "spectra_flow.int8.onnx"
 BAND_GREEN, BAND_NIR = 16, 48
@@ -169,7 +183,8 @@ def infer_rgb(rgb_hwc: np.ndarray, source: str) -> dict:
     heatmap[ndwi >= FLOOD_MIN] = (0.0, 0.0, 1.0)
     flood = np.zeros_like(heatmap)
     flood[ndwi >= FLOOD_MIN] = (0.0, 0.0, 1.0)
-    return {
+    
+    res = {
         "alert": _alert(ndwi),
         "source": source,
         "source_png": _png(rgb_hwc),
@@ -180,6 +195,18 @@ def infer_rgb(rgb_hwc: np.ndarray, source: str) -> dict:
         "flood_mask_url": _upload_png(flood),
         "flood_mask": (ndwi >= FLOOD_MIN).astype(int).tolist(),
     }
+    
+    if db is not None:
+        alert_level = res["alert"]["alert_level"]
+        if alert_level in ["HIGH", "FLOOD"]:
+            try:
+                notification = res["alert"].copy()
+                notification["timestamp"] = datetime.datetime.utcnow()
+                db.collection("notifications").add(notification)
+            except Exception as e:
+                print(f"Warning: Failed to push notification to Firestore: {e}")
+
+    return res
 
 
 def rgb_from_bytes(data: bytes) -> np.ndarray:
