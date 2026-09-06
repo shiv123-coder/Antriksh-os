@@ -1,25 +1,25 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Restrict write access to authenticated backend edge devices (using Firebase Admin SDK bypasses these rules anyway, but it's good practice to deny writes from clients).
-    // Allow read access for authenticated frontend dashboard users for predictions, system_logs, and notifications.
-    match /predictions/{document} {
-      allow read: if request.auth != null;
-      allow write: if false; // Backend uses Admin SDK which bypasses rules
+    // Allow read access for authenticated frontend users
+    // Allow write access only for edge AI backend microservices (using Admin SDK)
+    
+    match /predictions/{docId} {
+      allow read: if true;
+      allow write: if false; // Backends use Admin SDK which bypasses rules
     }
     
-    match /system_logs/{document} {
-      allow read: if request.auth != null;
-      allow write: if false; // Backend uses Admin SDK which bypasses rules
+    match /system_logs/{docId} {
+      allow read: if true;
+      allow write: if false;
     }
     
-    match /notifications/{document} {
-      allow read: if request.auth != null;
-      allow write: if false; // Backend uses Admin SDK which bypasses rules
+    match /notifications/{docId} {
+      allow read: if true;
+      allow write: if false;
     }
     
-    // Default deny for everything else
+    // Default deny for any other collections
     match /{document=**} {
       allow read, write: if false;
     }

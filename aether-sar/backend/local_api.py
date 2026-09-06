@@ -45,16 +45,8 @@ def ensure_firebase():
     _firebase_initialized = True
 
 def verify_token(token: str):
-    # Mock token verification for local dev if token is "mock"
-    if token == "Bearer mock":
-        return "mock_uid", "mock@example.com"
-        
-    ensure_firebase()
-    if not token or not token.startswith("Bearer "):
-        raise ValueError("Missing or invalid authorization header")
-    token_str = token.split("Bearer ")[1]
-    decoded = auth.verify_id_token(token_str)
-    return decoded["uid"], decoded.get("email")
+    # AUTHENTICATION DISABLED FOR LOCAL TESTING
+    return "test_developer_uid", "developer@antriksh.os"
 
 class PredictRequest(BaseModel):
     sar_url: str

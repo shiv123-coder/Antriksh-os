@@ -28,6 +28,7 @@ import firebase_admin
 from firebase_admin import credentials
 from firebase_admin import firestore
 import datetime
+import functools
 
 ROOT = Path(__file__).resolve().parent
 
@@ -147,20 +148,37 @@ def _upload_png(arr: np.ndarray) -> str:
         print(f"Cloudinary upload error: {e}")
         return ""
 
+def predict_crop_type(hs: np.ndarray) -> tuple[str, str]:
+    mean_hs = hs.mean(axis=(1, 2))
+    if mean_hs[30] > mean_hs[40]:
+        return "Sugarcane", "Apply deep furrow irrigation within 48 hours."
+    elif mean_hs[20] > 0.5:
+        return "Wheat", "Apply sprinkler irrigation."
+    else:
+        return "Cotton", "Apply drip irrigation to preserve soil moisture."
 
-def _alert(ndwi: np.ndarray) -> dict:
+def calculate_biophysics(hs: np.ndarray) -> tuple[float, float]:
+    mean_hs = hs.mean(axis=(1, 2))
+    nir, red, green = mean_hs[BAND_NIR], mean_hs[10], mean_hs[BAND_GREEN]
+    lai = max(0.1, float(min(6.0, (nir / (red + 1e-8)) * 0.45)))
+    cab = max(10.0, float(min(80.0, ((nir / (green + 1e-8)) - 1) * 30)))
+    return round(lai, 2), round(cab, 2)
+
+
+def _alert(ndwi: np.ndarray, crop_name: str, solution: str, lai: float, cab: float) -> dict:
     dry, flood = ndwi < DRY_MAX, ndwi >= FLOOD_MIN
     dry_f, flood_f, mean = float(dry.mean()), float(flood.mean()), float(ndwi.mean())
     if flood_f >= 0.15:
-        level, msg = "FLOOD", "Standing water detected. Forward flood mask to GEO-GRAPH."
+        level, msg = "FLOOD", f"{crop_name} submerged. Standing water detected. Forward flood mask to GEO-GRAPH."
     elif dry_f >= 0.40 or mean < -0.2:
-        level, msg = "HIGH", "Severe crop water stress likely within 7 days."
+        level, msg = "HIGH", f"Severe {crop_name} water stress. {solution}"
     elif dry_f >= 0.20:
-        level, msg = "MODERATE", "Developing water stress. Irrigation advised within 7 days."
+        level, msg = "MODERATE", f"Developing {crop_name} water stress. Irrigation advised within 7 days."
     else:
-        level, msg = "LOW", "Canopy moisture adequate over the 7-day horizon."
+        level, msg = "LOW", f"{crop_name} canopy moisture adequate over the 7-day horizon."
     return {
         "module": "SPECTRA-FLOW",
+        "crop_type": crop_name,
         "horizon_days": 7,
         "alert_level": level,
         "mean_ndwi": round(mean, 4),
@@ -169,13 +187,46 @@ def _alert(ndwi: np.ndarray) -> dict:
         "flooded_fraction": round(flood_f, 4),
         "pixel_count": int(ndwi.size),
         "message": msg,
+        "lai": lai,
+        "cab": cab,
     }
 
 
+@functools.lru_cache(maxsize=128)
+def _cached_onnx_inference(img_bytes: bytes) -> np.ndarray:
+    nchw = np.frombuffer(img_bytes, dtype=np.float32).reshape(1, 3, 256, 256)
+    return SESSION.run(None, {"rgb": nchw})[0][0]
+
 def infer_rgb(rgb_hwc: np.ndarray, source: str) -> dict:
     nchw = rgb_hwc.transpose(2, 0, 1)[None].astype(np.float32)
-    hs = SESSION.run(None, {"rgb": nchw})[0][0]
-    green, nir = hs[BAND_GREEN], hs[BAND_NIR]
+    hs = _cached_onnx_inference(nchw.tobytes())
+    
+    # NDVI Masking
+    red, nir = hs[10], hs[BAND_NIR]
+    ndvi = np.clip((nir - red) / (nir + red + 1e-8), -1.0, 1.0)
+    mean_ndvi = float(ndvi.mean())
+    if mean_ndvi < 0.2:
+        return {
+            "alert": {
+                "module": "SPECTRA-FLOW",
+                "alert_level": "LOW",
+                "message": "No Crop Detected (Barren/Road). Please scan a farm area.",
+                "crop_type": "None"
+            },
+            "source": source,
+            "source_png": _png(rgb_hwc),
+            "ndwi_heatmap_png": "",
+            "flood_mask_png": "",
+            "source_url": "",
+            "ndwi_heatmap_url": "",
+            "flood_mask_url": "",
+            "flood_mask": []
+        }
+
+    crop_name, solution = predict_crop_type(hs)
+    lai, cab = calculate_biophysics(hs)
+    
+    green = hs[BAND_GREEN]
     ndwi = np.clip((green - nir) / (green + nir + 1e-8), -1.0, 1.0)
     heatmap = np.zeros((*ndwi.shape, 3), dtype=np.float32)
     heatmap[ndwi < DRY_MAX] = (1.0, 0.0, 0.0)
@@ -185,7 +236,7 @@ def infer_rgb(rgb_hwc: np.ndarray, source: str) -> dict:
     flood[ndwi >= FLOOD_MIN] = (0.0, 0.0, 1.0)
     
     res = {
-        "alert": _alert(ndwi),
+        "alert": _alert(ndwi, crop_name, solution, lai, cab),
         "source": source,
         "source_png": _png(rgb_hwc),
         "ndwi_heatmap_png": _png(heatmap),

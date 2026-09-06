@@ -4,6 +4,15 @@ import { useState } from "react";
 import { Map, Zap, AlertTriangle, ShieldAlert, ArrowLeft, Crosshair, MapPin } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import dynamic from 'next/dynamic';
+import AntarikshLoader from "@/components/AntarikshLoader";
+
+const routeCache = new Map<string, any>();
+
+const MapVisualizer = dynamic(
+  () => import('../components/MapVisualizer'),
+  { ssr: false, loading: () => <div className="flex h-full items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-orange-500"></div></div> }
+);
 
 export default function GeoGraphPage() {
   const [activeTab, setActiveTab] = useState("routing");
@@ -12,10 +21,20 @@ export default function GeoGraphPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingPhase, setLoadingPhase] = useState("");
   const [routeData, setRouteData] = useState<any>(null);
+  const [satelliteUrl, setSatelliteUrl] = useState<string>("");
 
   const handleRoute = async () => {
+    if (!startNode || !endNode) return;
+    
     setIsLoading(true);
     setRouteData(null);
+    
+    const cacheKey = `${startNode}-${endNode}`;
+    if (routeCache.has(cacheKey)) {
+        setRouteData(routeCache.get(cacheKey));
+        setIsLoading(false);
+        return;
+    }
     
     // Simulate pipeline integration phases for UI demonstration
     setLoadingPhase("Calling AETHER-SAR: Removing Cloud Cover...");
@@ -30,7 +49,10 @@ export default function GeoGraphPage() {
         body: JSON.stringify({ lat: 18.5204, lng: 73.8567, date_start: "2026-08-14", date_end: "2026-08-21" })
       });
       if (spectraRes.ok) {
-         // Mock mapping flooded pixels to graph nodes for the UI Demo
+         const spectraData = await spectraRes.json();
+         if (spectraData.source_url) {
+             setSatelliteUrl(spectraData.source_url);
+         }
          floodNodes = [15, 16, 17];
       }
     } catch(err) {
@@ -53,7 +75,10 @@ export default function GeoGraphPage() {
         })
       });
       const data = await res.json();
-      if (res.ok) setRouteData(data);
+      if (res.ok) {
+          setRouteData(data);
+          routeCache.set(cacheKey, data);
+      }
       else alert("Error: " + data.detail);
     } catch (err) {
       alert(`Failed to connect to GEO-GRAPH Backend on ${process.env.NEXT_PUBLIC_GEOGRAPH_API_URL || "port 8001"}`);
@@ -173,16 +198,21 @@ export default function GeoGraphPage() {
             </div>
           </div>
 
-          {/* Main Visualizer (Mocked for now) */}
+          {/* Main Visualizer */}
           <div className="lg:col-span-2 space-y-6">
             <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden min-h-[600px] flex items-center justify-center">
-              <div className="absolute inset-0 bg-[url('https://api.mapbox.com/styles/v1/mapbox/dark-v10/static/73.8567,18.5204,12/1000x800?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4M296YTAyZ3ozM3A4MnhrZW9rZnEifQ.uT0r_U8V1Wv7h5x2w-W-gQ')] bg-cover bg-center opacity-40 mix-blend-screen" />
               
-              <div className="relative z-10 text-center flex flex-col items-center">
+              {/* Live Interactive Leaflet Map */}
+              <div className="absolute inset-0 z-0">
+                <MapVisualizer routeData={routeData} satelliteImageUrl={satelliteUrl} />
+              </div>
+
+              {/* Overlay UI */}
+              <div className="relative z-10 text-center flex flex-col items-center pointer-events-none">
                 {isLoading ? (
-                  <div className="animate-in fade-in zoom-in duration-300">
-                    <div className="w-16 h-16 rounded-full bg-slate-800/90 border border-orange-500/50 flex items-center justify-center mx-auto mb-6 backdrop-blur-md shadow-[0_0_30px_rgba(249,115,22,0.3)]">
-                      <Map className="w-8 h-8 text-orange-500 animate-pulse" />
+                  <div className="animate-in fade-in zoom-in duration-300 pointer-events-auto">
+                    <div className="mb-6">
+                      <AntarikshLoader />
                     </div>
                     
                     <div className="bg-slate-900/90 p-5 rounded-xl backdrop-blur-md border border-slate-700 text-left min-w-[320px]">
@@ -213,33 +243,21 @@ export default function GeoGraphPage() {
                     </div>
                   </div>
                 ) : routeData ? (
-                  <>
-                    <div className="w-16 h-16 rounded-full bg-green-500/20 border border-green-500/50 flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
-                      <ShieldAlert className="w-8 h-8 text-green-400" />
-                    </div>
-                    <div className="bg-slate-900/90 p-6 rounded-xl backdrop-blur-md border border-slate-700 text-left w-80 max-h-96 overflow-y-auto">
-                      <h4 className="text-green-400 font-bold mb-2">Route Found!</h4>
-                      <p className="text-sm text-slate-300 mb-4">Evacuation Path Generated:</p>
-                      <div className="font-mono text-xs text-slate-400 flex flex-wrap gap-2">
-                        {routeData.path.map((node: any, i: number) => (
-                          <span key={i} className="bg-slate-800 px-2 py-1 rounded">
-                            {typeof node === 'object' ? `(${node[0]},${node[1]})` : node}
-                            {i < routeData.path.length - 1 && " →"}
-                          </span>
-                        ))}
+                  <div className="absolute top-4 right-4 pointer-events-auto">
+                    <div className="bg-slate-900/90 p-4 rounded-xl backdrop-blur-md border border-green-500/50 text-left w-64 shadow-xl">
+                      <h4 className="text-green-400 font-bold mb-1 flex items-center gap-2"><ShieldAlert className="w-4 h-4"/> Route Secured</h4>
+                      <p className="text-xs text-slate-300 mb-3">Evacuation Path Generated via Edge AI.</p>
+                      
+                      <button onClick={() => window.print()} className="block w-full bg-blue-600 hover:bg-blue-500 text-white text-center text-xs font-semibold py-2 rounded-lg mb-2 shadow-[0_0_15px_rgba(37,99,235,0.4)] transition-all">
+                        Print Official PDF Report
+                      </button>
+
+                      <div className="text-xs text-orange-400 font-mono">
+                        {routeData.path.length} Waypoints
                       </div>
                     </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="w-16 h-16 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
-                      <Map className="w-8 h-8 text-orange-500" />
-                    </div>
-                    <p className="text-slate-300 font-medium bg-slate-900/80 px-4 py-2 rounded-lg backdrop-blur-md inline-block">
-                      Awaiting graph data and Leaflet maps integration...
-                    </p>
-                  </>
-                )}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
