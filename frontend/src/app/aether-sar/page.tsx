@@ -5,6 +5,7 @@ import { CloudRain, Upload, MapPin, Activity, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import Image from "next/image";
+import DashboardLayout from "@/components/DashboardLayout";
 
 export default function AetherSarPage() {
   const [activeTab, setActiveTab] = useState("live");
@@ -41,35 +42,9 @@ export default function AetherSarPage() {
   };
   
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50 font-sans selection:bg-blue-500/30">
-      {/* Header */}
-      <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="p-2 hover:bg-slate-800 rounded-lg transition-colors">
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center">
-                <CloudRain className="w-4 h-4 text-white" />
-              </div>
-              <div>
-                <h1 className="font-bold tracking-wide">AETHER-SAR</h1>
-                <p className="text-xs text-slate-400">ZeroGPU Cloud Removal</p>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span className="text-xs font-medium text-emerald-400 uppercase tracking-wider">Backend Online</span>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-6 py-8">
+    <DashboardLayout>
+      <div className="w-full h-full text-slate-50 font-sans selection:bg-blue-500/30">
+        <main className="w-full">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           
           {/* Sidebar Controls */}
@@ -186,7 +161,8 @@ export default function AetherSarPage() {
           </div>
           
         </div>
-      </main>
-    </div>
+        </main>
+      </div>
+    </DashboardLayout>
   );
 }
