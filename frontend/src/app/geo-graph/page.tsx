@@ -19,7 +19,24 @@ export default function GeoGraphPage() {
     
     // Simulate pipeline integration phases for UI demonstration
     setLoadingPhase("Calling AETHER-SAR: Removing Cloud Cover...");
-    await new Promise(r => setTimeout(r, 1500));
+    await new Promise(r => setTimeout(r, 1000));
+    
+    setLoadingPhase("Calling SPECTRA-FLOW: Fetching Flood Mask...");
+    let floodNodes: number[] = [];
+    try {
+      const spectraRes = await fetch("http://localhost:8002/api/analyze/satellite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lat: 18.5204, lng: 73.8567, date_start: "2026-08-14", date_end: "2026-08-21" })
+      });
+      if (spectraRes.ok) {
+         // Mock mapping flooded pixels to graph nodes for the UI Demo
+         floodNodes = [15, 16, 17];
+      }
+    } catch(err) {
+      console.warn("SPECTRA-FLOW offline, continuing without flood mask");
+    }
+
     setLoadingPhase("Extracting Topological Road Network...");
     await new Promise(r => setTimeout(r, 1000));
     setLoadingPhase("Computing Optimal Dijkstra A* Route...");
@@ -31,7 +48,8 @@ export default function GeoGraphPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           start_node: parseInt(startNode),
-          end_node: parseInt(endNode)
+          end_node: parseInt(endNode),
+          flood_mask_nodes: floodNodes
         })
       });
       const data = await res.json();
@@ -175,15 +193,21 @@ export default function GeoGraphPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-3 mb-4">
+                        <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("SPECTRA") ? "bg-purple-500 animate-ping" : loadingPhase.includes("Topological") || loadingPhase.includes("Route") ? "bg-emerald-500" : "bg-slate-700"}`} />
+                        <span className={`text-sm font-medium ${loadingPhase.includes("SPECTRA") ? "text-purple-400" : loadingPhase.includes("Topological") || loadingPhase.includes("Route") ? "text-emerald-400" : "text-slate-500"}`}>
+                          2. SPECTRA-FLOW Flood Mask
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 mb-4">
                         <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("Topological") ? "bg-orange-500 animate-ping" : loadingPhase.includes("Route") ? "bg-emerald-500" : "bg-slate-700"}`} />
                         <span className={`text-sm font-medium ${loadingPhase.includes("Topological") ? "text-orange-400" : loadingPhase.includes("Route") ? "text-emerald-400" : "text-slate-500"}`}>
-                          2. Network Extraction
+                          3. Network Extraction
                         </span>
                       </div>
                       <div className="flex items-center gap-3">
                         <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("Route") ? "bg-orange-500 animate-ping" : "bg-slate-700"}`} />
                         <span className={`text-sm font-medium ${loadingPhase.includes("Route") ? "text-orange-400" : "text-slate-500"}`}>
-                          3. Dijkstra A* Routing
+                          4. Dijkstra A* Routing
                         </span>
                       </div>
                     </div>

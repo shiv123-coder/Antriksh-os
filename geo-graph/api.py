@@ -25,7 +25,10 @@ try:
     from graph_healing.mask_to_graph import generate_demo_graph
     _graph = generate_demo_graph()
 except ImportError:
-    _graph = nx.grid_2d_graph(6, 6)
+    # Use a generic graph with integer nodes instead of a mock 2D grid graph
+    _graph = nx.watts_strogatz_graph(n=100, k=4, p=0.1)
+    for (u, v) in _graph.edges():
+        _graph.edges[u,v]['weight'] = 1.0
     
 @app.get("/")
 def read_root():
@@ -34,6 +37,7 @@ def read_root():
 class RouteRequest(BaseModel):
     start_node: int
     end_node: int
+    flood_mask_nodes: list[int] = []
 
 @app.post("/api/route")
 def compute_route(request: RouteRequest):
@@ -57,12 +61,24 @@ def compute_route(request: RouteRequest):
 
     # 2. Extract Graph & Compute Route
     try:
-        path = nx.shortest_path(_graph, source=request.start_node, target=request.end_node, weight="weight")
+        # Block flooded nodes
+        safe_graph = _graph.copy()
+        if request.flood_mask_nodes:
+            safe_graph.remove_nodes_from(request.flood_mask_nodes)
+            
+        # A* Offline Routing algorithm
+        path = nx.astar_path(
+            safe_graph, 
+            source=request.start_node, 
+            target=request.end_node, 
+            heuristic=lambda u, v: 0, # Generic heuristic fallback
+            weight="weight"
+        )
         return {"path": path, "status": "success", "pipeline_integrated": True}
     except nx.NetworkXNoPath:
-        raise HTTPException(status_code=404, detail="No path found")
+        raise HTTPException(status_code=404, detail="No path found (path may be blocked by flood mask)")
     except nx.NodeNotFound:
-        raise HTTPException(status_code=400, detail="Start or End node not in graph")
+        raise HTTPException(status_code=400, detail="Start or End node not in graph or is flooded")
 
 @app.get("/api/health")
 def health_check():

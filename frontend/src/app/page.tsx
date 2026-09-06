@@ -37,7 +37,8 @@ const modules = [
     color: "from-emerald-500 to-teal-500",
     bg: "bg-emerald-900/20",
     border: "border-emerald-500/30",
-    disabled: true,
+    disabled: false,
+    href: "/spectra-flow",
   },
   {
     id: "geo-graph",

@@ -1,3 +1,4 @@
 *.pth
 Run.md
 .agents/
+.env

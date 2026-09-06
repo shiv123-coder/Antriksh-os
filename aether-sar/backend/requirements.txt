@@ -11,3 +11,6 @@ pydantic-settings
 earthengine-api
 cloudinary
 gradio
+
+onnxruntime
+scipy
