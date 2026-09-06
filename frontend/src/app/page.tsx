@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { ShieldAlert, CloudRain, Droplets, Map, ChevronRight } from "lucide-react";
 import Link from "next/link";
-
+import { SystemRequirements } from "@/components/SystemRequirements";
 const modules = [
   {
     id: "surya-shield",
@@ -145,6 +145,7 @@ export default function Home() {
           ))}
         </div>
       </main>
+      <SystemRequirements />
     </div>
   );
 }
