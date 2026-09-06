@@ -9,6 +9,7 @@ import {
   Satellite,
   Upload,
   Video,
+  Navigation,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -111,14 +112,17 @@ export default function SpectraFlowPage() {
     }
   };
 
-  const fetchSatellite = () =>
+  const fetchSatellite = (overrideLat?: string, overrideLng?: string) =>
     run(async () => {
+      const reqLat = overrideLat ? parseFloat(overrideLat) : parseFloat(lat);
+      const reqLng = overrideLng ? parseFloat(overrideLng) : parseFloat(lng);
+      
       const res = await fetch(`${API}/api/analyze/satellite`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lat: parseFloat(lat),
-          lng: parseFloat(lng),
+          lat: reqLat,
+          lng: reqLng,
           date_start: dateStart,
           date_end: dateEnd,
         }),
@@ -183,6 +187,25 @@ export default function SpectraFlowPage() {
       const blob = await grabFrameBlob();
       return postFile("/api/analyze/image", blob, "capture.jpg");
     });
+
+  const getLiveLocation = () => {
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const newLat = position.coords.latitude.toFixed(4);
+          const newLng = position.coords.longitude.toFixed(4);
+          setLat(newLat);
+          setLng(newLng);
+          fetchSatellite(newLat, newLng);
+        },
+        (err) => {
+          setError("Failed to get live location: " + err.message);
+        }
+      );
+    } else {
+      setError("Geolocation is not supported by this browser.");
+    }
+  };
 
   const recordClip = async () => {
     if (!streamRef.current) return;
@@ -259,16 +282,21 @@ export default function SpectraFlowPage() {
                   <p className="text-xs text-slate-400">
                     Cloud-free crop RGB from AETHER-SAR when available, otherwise live World Imagery of the field.
                   </p>
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Field coordinates</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Field coordinates</label>
+                    <button onClick={getLiveLocation} className="text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition-colors">
+                      <Navigation className="w-3 h-3" /> Use Live Location
+                    </button>
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <input value={lat} onChange={(e) => setLat(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
-                    <input value={lng} onChange={(e) => setLng(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+                    <input value={lat} onChange={(e) => setLat(e.target.value)} placeholder="Latitude" className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+                    <input value={lng} onChange={(e) => setLng(e.target.value)} placeholder="Longitude" className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <input type="date" value={dateStart} onChange={(e) => setDateStart(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm [color-scheme:dark] focus:outline-none focus:border-emerald-500" />
                     <input type="date" value={dateEnd} onChange={(e) => setDateEnd(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm [color-scheme:dark] focus:outline-none focus:border-emerald-500" />
                   </div>
-                  <button onClick={fetchSatellite} disabled={isLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium py-3 rounded-xl">
+                  <button onClick={() => fetchSatellite()} disabled={isLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium py-3 rounded-xl">
                     <MapPin className="w-4 h-4 inline mr-2" />
                     {isLoading ? "Fetching satellite crop…" : "Analyze satellite crop"}
                   </button>
