@@ -11,7 +11,7 @@ import {
   Video,
   Navigation,
 } from "lucide-react";
-import Link from "next/link";
+import DashboardLayout from "@/components/DashboardLayout";
 
 const API = process.env.NEXT_PUBLIC_SPECTRA_API_URL || "http://localhost:8002";
 
@@ -228,27 +228,9 @@ export default function SpectraFlowPage() {
   const alert = result?.alert;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50 font-sans selection:bg-emerald-500/30">
-      <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="p-2 hover:bg-slate-800 rounded-lg transition-colors">
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center">
-                <Droplets className="w-4 h-4 text-white" />
-              </div>
-              <div>
-                <h1 className="font-bold tracking-wide">SPECTRA-FLOW</h1>
-                <p className="text-xs text-slate-400">Crop Stress · NDWI · 64-band HS</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-6 py-8">
+    <DashboardLayout>
+      <div className="w-full h-full text-slate-50 font-sans selection:bg-emerald-500/30">
+        <main className="w-full">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="space-y-6">
             <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/50">
@@ -432,8 +414,9 @@ export default function SpectraFlowPage() {
             </div>
           </div>
         </div>
-      </main>
-      <canvas ref={canvasRef} className="hidden" />
-    </div>
+        </main>
+        <canvas ref={canvasRef} className="hidden" />
+      </div>
+    </DashboardLayout>
   );
 }
