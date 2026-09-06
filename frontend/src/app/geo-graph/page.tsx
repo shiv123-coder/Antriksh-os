@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import dynamic from 'next/dynamic';
 import AntarikshLoader from "@/components/AntarikshLoader";
 
-const routeCache = new Map<string, any>();
+const routeCache: Record<string, any> = {};
 
 const MapVisualizer = dynamic(
   () => import('../components/MapVisualizer'),
@@ -30,8 +30,8 @@ export default function GeoGraphPage() {
     setRouteData(null);
     
     const cacheKey = `${startNode}-${endNode}`;
-    if (routeCache.has(cacheKey)) {
-        setRouteData(routeCache.get(cacheKey));
+    if (cacheKey in routeCache) {
+        setRouteData(routeCache[cacheKey]);
         setIsLoading(false);
         return;
     }
@@ -77,7 +77,7 @@ export default function GeoGraphPage() {
       const data = await res.json();
       if (res.ok) {
           setRouteData(data);
-          routeCache.set(cacheKey, data);
+          routeCache[cacheKey] = data;
       }
       else alert("Error: " + data.detail);
     } catch (err) {
