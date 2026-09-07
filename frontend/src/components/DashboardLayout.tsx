@@ -12,9 +12,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
-  { id: 'geo-graph', label: 'Live Monitor', icon: Map, href: '/geo-graph' },
-  { id: 'aether-sar', label: 'Satellite Data', icon: Satellite, href: '/aether-sar' },
-  { id: 'spectra-flow', label: 'AI Insights', icon: Brain, href: '/spectra-flow' },
+  { id: 'geo-graph', label: 'Routing Map', icon: Map, href: '/geo-graph' },
+  { id: 'aether-sar', label: 'Cloud Removal', icon: Satellite, href: '/aether-sar' },
+  { id: 'spectra-flow', label: 'Crop Analysis', icon: Brain, href: '/spectra-flow' },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -30,7 +30,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     } else {
       setRole(storedRole);
     }
-  }, [router]);
+    
+    // Update browser tab title dynamically based on the current route
+    const currentItem = NAV_ITEMS.find(i => i.href === pathname);
+    if (currentItem) {
+      document.title = `${currentItem.label} | Antariksh-OS`;
+    } else {
+      document.title = 'Antariksh-OS';
+    }
+  }, [pathname, router]);
 
   if (!role) return null;
 
