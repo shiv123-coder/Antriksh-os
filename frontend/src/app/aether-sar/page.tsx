@@ -16,6 +16,22 @@ export default function AetherSarPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
 
+  const getLiveLocation = () => {
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setLat(position.coords.latitude.toFixed(4));
+          setLng(position.coords.longitude.toFixed(4));
+        },
+        (err) => {
+          alert("Failed to get live location: " + err.message);
+        }
+      );
+    } else {
+      alert("Geolocation is not supported by this browser.");
+    }
+  };
+
   const handleFetch = async () => {
     setIsLoading(true);
     setResult(null);
@@ -70,7 +86,12 @@ export default function AetherSarPage() {
               {activeTab === 'live' ? (
                 <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2">
                   <div>
-                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coordinates</label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Coordinates</label>
+                      <button onClick={getLiveLocation} className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors">
+                        <MapPin className="w-3 h-3" /> Use Live Location
+                      </button>
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                       <input type="text" value={lat} onChange={e => setLat(e.target.value)} placeholder="Latitude" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
                       <input type="text" value={lng} onChange={e => setLng(e.target.value)} placeholder="Longitude" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
