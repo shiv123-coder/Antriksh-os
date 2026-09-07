@@ -89,7 +89,8 @@ export default function DashboardPage() {
         { location: [26.2, 91.7], size: 0.08 }, // Assam
         { location: [37.77, -122.41], size: 0.07 }, // California
       ],
-      onRender: (state) => {
+      // @ts-ignore
+      onRender: (state: any) => {
         // Automatically spin the globe
         state.phi = phi;
         phi += 0.003;
