@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
+  { id: 'surya-shield', label: 'Space Defense', icon: ShieldAlert, href: '/surya-shield' },
   { id: 'geo-graph', label: 'Routing Map', icon: Map, href: '/geo-graph' },
   { id: 'aether-sar', label: 'Cloud Removal', icon: Satellite, href: '/aether-sar' },
   { id: 'spectra-flow', label: 'Crop Analysis', icon: Brain, href: '/spectra-flow' },
