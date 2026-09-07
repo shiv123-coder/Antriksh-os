@@ -38,10 +38,10 @@ export default function GeoGraphPage() {
     }
     
     // Simulate pipeline integration phases for UI demonstration
-    setLoadingPhase("Calling AETHER-SAR: Removing Cloud Cover...");
+    setLoadingPhase("Calling Cloud Removal: Processing...");
     await new Promise(r => setTimeout(r, 1000));
     
-    setLoadingPhase("Calling SPECTRA-FLOW: Fetching Flood Mask...");
+    setLoadingPhase("Calling Crop Analysis: Fetching Flood Mask...");
     let floodNodes: number[] = [];
     try {
       const spectraRes = await fetch("http://localhost:8002/api/analyze/satellite", {
@@ -57,7 +57,7 @@ export default function GeoGraphPage() {
          floodNodes = [15, 16, 17];
       }
     } catch(err) {
-      console.warn("SPECTRA-FLOW offline, continuing without flood mask");
+      console.warn("Crop Analysis offline, continuing without flood mask");
     }
 
     setLoadingPhase("Extracting Topological Road Network...");
@@ -202,14 +202,14 @@ export default function GeoGraphPage() {
                     <div className="bg-slate-900/90 p-5 rounded-xl backdrop-blur-md border border-slate-700 text-left min-w-[320px]">
                       <div className="flex items-center gap-3 mb-4">
                         <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("AETHER") ? "bg-blue-500 animate-ping" : "bg-emerald-500"}`} />
-                        <span className={`text-sm font-medium ${loadingPhase.includes("AETHER") ? "text-blue-400" : "text-emerald-400"}`}>
-                          1. AETHER-SAR Cloud Removal
+                        <span className={`text-sm font-medium ${loadingPhase.includes("Cloud") ? "text-blue-400" : "text-emerald-400"}`}>
+                          1. Cloud Removal Process
                         </span>
                       </div>
                       <div className="flex items-center gap-3 mb-4">
                         <div className={`w-2 h-2 rounded-full ${loadingPhase.includes("SPECTRA") ? "bg-purple-500 animate-ping" : loadingPhase.includes("Topological") || loadingPhase.includes("Route") ? "bg-emerald-500" : "bg-slate-700"}`} />
-                        <span className={`text-sm font-medium ${loadingPhase.includes("SPECTRA") ? "text-purple-400" : loadingPhase.includes("Topological") || loadingPhase.includes("Route") ? "text-emerald-400" : "text-slate-500"}`}>
-                          2. SPECTRA-FLOW Flood Mask
+                        <span className={`text-sm font-medium ${loadingPhase.includes("Crop") ? "text-purple-400" : loadingPhase.includes("Topological") || loadingPhase.includes("Route") ? "text-emerald-400" : "text-slate-500"}`}>
+                          2. Crop Analysis Flood Mask
                         </span>
                       </div>
                       <div className="flex items-center gap-3 mb-4">
