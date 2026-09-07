@@ -68,8 +68,9 @@ export default function MapVisualizer({ routeData, satelliteImageUrl }: MapVisua
       zoomControl={false}
     >
       <TileLayer
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        attribution='&copy; <a href="https://carto.com/">CartoDB</a>'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; OpenStreetMap contributors'
+        className="map-tiles"
       />
       
       {routePath.length > 0 && <FlyToRoute routePath={routePath} />}
