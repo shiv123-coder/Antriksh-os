@@ -170,7 +170,7 @@ export default function DashboardPage() {
           <div className="lg:col-span-2 p-6 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm flex flex-col min-h-[400px]">
             <div className="flex justify-between items-center mb-4 shrink-0">
               <h3 className="text-lg font-bold text-white">Live Earth Overview</h3>
-              <Link href="/geo-graph" className="text-xs text-indigo-400 hover:text-indigo-300 font-medium">View Full Map →</Link>
+              <Link href="/routing-map" className="text-xs text-indigo-400 hover:text-indigo-300 font-medium">View Full Map →</Link>
             </div>
             <div className="flex-1 rounded-xl bg-[#050914] border border-slate-800/80 relative flex items-center justify-center overflow-hidden">
                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-indigo-900/10 via-[#050914] to-[#050914] pointer-events-none"></div>

@@ -271,7 +271,7 @@ export default function SpectraFlowPage() {
               {mode === "satellite" ? (
                 <div className="space-y-4">
                   <p className="text-xs text-slate-400">
-                    Cloud-free crop RGB from AETHER-SAR when available, otherwise live World Imagery of the field.
+                    Cloud-free crop RGB from Cloud Removal module when available, otherwise live World Imagery of the field.
                   </p>
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Field coordinates</label>
@@ -398,7 +398,7 @@ export default function SpectraFlowPage() {
                       <img src={pngSrc(shown.ndwi_heatmap_png)} alt="NDWI" className="w-full rounded-xl border border-slate-800 object-cover aspect-square" />
                     </figure>
                     <figure>
-                      <div className="text-xs text-slate-500 uppercase mb-2">Flood mask → GEO-GRAPH</div>
+                      <div className="text-xs text-slate-500 uppercase mb-2">Flood mask → ROUTING MAP</div>
                       <img src={pngSrc(shown.flood_mask_png)} alt="Flood" className="w-full rounded-xl border border-slate-800 object-cover aspect-square" />
                     </figure>
                   </div>

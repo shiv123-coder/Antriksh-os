@@ -62,8 +62,11 @@ export default function Home() {
           className="w-full max-w-md bg-[#0F172A]/80 backdrop-blur-2xl border border-slate-800/60 rounded-3xl p-8 shadow-2xl"
         >
           <div className="text-center mb-8">
-            <h2 className="text-2xl font-bold text-white mb-2">Welcome Back!</h2>
-            <p className="text-sm text-slate-400">Select clearance level to continue</p>
+            <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 shadow-[0_0_15px_rgba(99,102,241,0.2)] mx-auto mb-6 relative overflow-hidden">
+              <Image src="/logo.png" alt="Antariksh Logo" fill style={{ objectFit: 'cover' }} />
+            </div>
+            <h2 className="text-3xl font-black text-white tracking-wider mb-2">ANTARIKSH-OS</h2>
+            <p className="text-slate-400 text-sm">Space Intelligence Engine</p>
           </div>
 
           <div className="space-y-4">
@@ -102,7 +105,7 @@ export default function Home() {
               </div>
               <div>
                 <h3 className="font-bold text-white text-sm">Agronomist</h3>
-                <p className="text-xs text-slate-400">Spectra-Flow Biophysics Access</p>
+                <p className="text-xs text-slate-400">Crop Analysis Access</p>
               </div>
             </button>
           </div>

@@ -13,8 +13,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Antariksh-OS | Earth Monitoring",
-  description: "Real-time Earth Monitoring and Intelligence Platform",
+  title: "ANTARIKSH-OS | Space Intelligence Engine",
+  description: "Real-Time Space Intelligence to India's Edge",
+  icons: {
+    icon: "/logo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

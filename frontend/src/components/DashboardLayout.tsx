@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { 
   LayoutDashboard, Map, Satellite, LineChart, Brain, 
@@ -12,10 +13,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
-  { id: 'surya-shield', label: 'Space Defense', icon: ShieldAlert, href: '/surya-shield' },
-  { id: 'geo-graph', label: 'Routing Map', icon: Map, href: '/geo-graph' },
-  { id: 'aether-sar', label: 'Cloud Removal', icon: Satellite, href: '/aether-sar' },
-  { id: 'spectra-flow', label: 'Crop Analysis', icon: Brain, href: '/spectra-flow' },
+  { id: 'surya-shield', label: 'Space Defense', icon: ShieldAlert, href: '/space-defense' },
+  { id: 'geo-graph', label: 'Routing Map', icon: Map, href: '/routing-map' },
+  { id: 'aether-sar', label: 'Cloud Removal', icon: Satellite, href: '/cloud-removal' },
+  { id: 'spectra-flow', label: 'Crop Analysis', icon: Brain, href: '/crop-analysis' },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -31,15 +32,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     } else {
       setRole(storedRole);
     }
-    
-    // Update browser tab title dynamically based on the current route
-    const currentItem = NAV_ITEMS.find(i => i.href === pathname);
-    if (currentItem) {
-      document.title = `${currentItem.label} | Antariksh-OS`;
-    } else {
-      document.title = 'Antariksh-OS';
-    }
-  }, [pathname, router]);
+  }, [router]);
 
   if (!role) return null;
 
@@ -58,8 +51,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800/60">
           <Link href="/dashboard" className="flex items-center gap-3 overflow-hidden">
-            <div className="w-8 h-8 rounded bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(99,102,241,0.4)]">
-              <ShieldAlert className="w-4 h-4 text-white" />
+            <div className="w-8 h-8 rounded bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(99,102,241,0.4)] relative overflow-hidden">
+              <Image src="/logo.png" alt="Logo" fill style={{ objectFit: 'cover' }} />
             </div>
             <AnimatePresence>
               {isSidebarOpen && (
@@ -80,8 +73,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1 scrollbar-thin scrollbar-thumb-slate-800">
           {NAV_ITEMS.map((item) => {
             const isActive = pathname === item.href;
-            if (role === 'RESPONDER' && !['/geo-graph', '/dashboard'].includes(item.href)) return null;
-            if (role === 'AGRONOMIST' && !['/spectra-flow', '/dashboard'].includes(item.href)) return null;
+            if (role === 'RESPONDER' && !['/routing-map', '/dashboard'].includes(item.href)) return null;
+            if (role === 'AGRONOMIST' && !['/crop-analysis', '/dashboard'].includes(item.href)) return null;
 
             return (
               <Link key={item.id} href={item.href} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all group ${isActive ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'hover:bg-slate-800/50 hover:text-slate-200 border border-transparent'}`}>
