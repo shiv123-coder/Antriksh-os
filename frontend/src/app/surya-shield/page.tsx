@@ -184,7 +184,7 @@ export default function SuryaShieldPage() {
                     <Tooltip 
                       contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', borderRadius: '8px', fontSize: '12px' }}
                       itemStyle={{ color: '#FBBF24' }}
-                      formatter={(val: number) => val.toExponential(2) + " W/m²"}
+                      formatter={(val: any) => typeof val === 'number' ? val.toExponential(2) + " W/m²" : val}
                     />
                     <ReferenceLine y={1e-4} stroke="#EF4444" strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: 'X-Class Threshold', fill: '#EF4444', fontSize: 10 }} />
                     <ReferenceLine y={1e-5} stroke="#F59E0B" strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: 'M-Class Threshold', fill: '#F59E0B', fontSize: 10 }} />
