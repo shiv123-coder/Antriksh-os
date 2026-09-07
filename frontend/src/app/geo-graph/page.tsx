@@ -235,7 +235,7 @@ export default function GeoGraphPage() {
               </div>
             </div>
           </div>
-          
+        </div>
         </main>
       </div>
     </DashboardLayout>
