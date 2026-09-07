@@ -14,11 +14,7 @@ const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
   { id: 'geo-graph', label: 'Live Monitor', icon: Map, href: '/geo-graph' },
   { id: 'aether-sar', label: 'Satellite Data', icon: Satellite, href: '/aether-sar' },
-  { id: 'analytics', label: 'Analytics', icon: LineChart, href: '#' },
   { id: 'spectra-flow', label: 'AI Insights', icon: Brain, href: '/spectra-flow' },
-  { id: 'alerts', label: 'Alerts', icon: Bell, href: '#' },
-  { id: 'datasets', label: 'Datasets', icon: Database, href: '#' },
-  { id: 'reports', label: 'Reports', icon: FileText, href: '#' },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
