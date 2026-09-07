@@ -27,10 +27,12 @@ export default function Home() {
     <div className="min-h-screen bg-[#0B1120] text-slate-50 font-sans selection:bg-indigo-500/30 flex relative overflow-hidden">
       
       {/* Left side: Earth background / Title */}
-      <div className="hidden lg:flex flex-1 relative flex-col justify-center p-12 overflow-hidden">
+      <div className="hidden lg:flex flex-1 relative flex-col justify-center p-12 overflow-hidden bg-[url('https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?q=80&w=2000&auto=format&fit=crop')] bg-cover bg-center">
+        <div className="absolute inset-0 bg-[#0B1120]/60 backdrop-blur-[2px]"></div>
+        
         {/* Glow effects */}
-        <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-blue-600/20 blur-[150px] rounded-full pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-full h-[400px] bg-gradient-to-t from-blue-900/30 to-transparent pointer-events-none" />
+        <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-blue-600/30 blur-[150px] rounded-full pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-full h-[400px] bg-gradient-to-t from-[#0B1120] to-transparent pointer-events-none" />
         
         <div className="relative z-10 max-w-2xl">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
