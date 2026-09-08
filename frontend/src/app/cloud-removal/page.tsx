@@ -53,7 +53,7 @@ export default function AetherSarPage() {
         console.warn("Backend error, using mock data");
         setResult({
           sar_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80",
-          optical_url: "https://images.unsplash.com/photo-1534088568595-a066f410cbda?w=600&q=80",
+          optical_url: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80",
           cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80"
         });
       }
@@ -62,7 +62,7 @@ export default function AetherSarPage() {
       await new Promise(r => setTimeout(r, 1200)); // Simulate AI Inference
       setResult({
         sar_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80",
-        optical_url: "https://images.unsplash.com/photo-1534088568595-a066f410cbda?w=600&q=80",
+        optical_url: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80",
         cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80"
       });
     } finally {
