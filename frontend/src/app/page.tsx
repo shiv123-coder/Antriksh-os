@@ -3,25 +3,43 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { ShieldAlert, Users, Droplets } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "@/lib/firebase";
+import { useAuth } from "@/context/AuthContext";
 
 export default function Home() {
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+  const { user, loading } = useAuth();
+  
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    if (localStorage.getItem('antariksh_role')) {
+    if (!loading && user) {
       router.push('/dashboard');
     }
-  }, [router]);
+  }, [user, loading, router]);
 
-  const handleLogin = (role: string) => {
-    localStorage.setItem('antariksh_role', role);
-    router.push('/dashboard');
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      router.push('/dashboard');
+    } catch (err: any) {
+      setError(err.message || "Failed to login");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  if (!mounted) return null;
+  if (loading || user) return <div className="min-h-screen bg-[#0B1120] flex items-center justify-center text-indigo-500"><div className="w-8 h-8 rounded-full border-4 border-t-transparent border-indigo-500 animate-spin" /></div>;
 
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-50 font-sans selection:bg-indigo-500/30 flex relative overflow-hidden">
@@ -47,7 +65,7 @@ export default function Home() {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
               </span>
-              System Online | Edge AI Accelerated
+              System Online | Secure Access Required
             </div>
           </motion.div>
         </div>
@@ -66,52 +84,57 @@ export default function Home() {
               <Image src="/logo.png" alt="Antariksh Logo" fill style={{ objectFit: 'cover' }} />
             </div>
             <h2 className="text-3xl font-black text-white tracking-wider mb-2">ANTARIKSH-OS</h2>
-            <p className="text-slate-400 text-sm">Space Intelligence Engine</p>
+            <p className="text-slate-400 text-sm">Sign in to your account</p>
           </div>
 
-          <div className="space-y-4">
-            <button 
-              onClick={() => handleLogin('COMMANDER')} 
-              className="w-full flex items-center gap-4 p-4 rounded-xl border border-indigo-500/30 bg-slate-900/50 hover:bg-indigo-600/20 hover:border-indigo-500 transition-all group text-left"
-            >
-              <div className="w-12 h-12 rounded-lg bg-indigo-500/10 flex items-center justify-center group-hover:bg-indigo-500/20 transition-colors">
-                <ShieldAlert className="w-6 h-6 text-indigo-400" />
+          <form onSubmit={handleLogin} className="space-y-4">
+            {error && (
+              <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+                {error}
               </div>
-              <div>
-                <h3 className="font-bold text-white text-sm">HQ Commander</h3>
-                <p className="text-xs text-slate-400">Master System Access</p>
-              </div>
-            </button>
+            )}
+            
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Email Address</label>
+              <input 
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="w-full bg-[#050914] border border-slate-700/60 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder-slate-600"
+                placeholder="commander@isro.gov.in"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Password</label>
+              <input 
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="w-full bg-[#050914] border border-slate-700/60 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all placeholder-slate-600"
+                placeholder="••••••••"
+              />
+            </div>
 
             <button 
-              onClick={() => handleLogin('RESPONDER')} 
-              className="w-full flex items-center gap-4 p-4 rounded-xl border border-orange-500/30 bg-slate-900/50 hover:bg-orange-600/20 hover:border-orange-500 transition-all group text-left"
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full mt-6 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_25px_rgba(99,102,241,0.5)] disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <div className="w-12 h-12 rounded-lg bg-orange-500/10 flex items-center justify-center group-hover:bg-orange-500/20 transition-colors">
-                <Users className="w-6 h-6 text-orange-400" />
-              </div>
-              <div>
-                <h3 className="font-bold text-white text-sm">Field Responder</h3>
-                <p className="text-xs text-slate-400">Emergency Routing Access</p>
-              </div>
+              {isSubmitting ? "Authenticating..." : "Access System"}
             </button>
+          </form>
 
-            <button 
-              onClick={() => handleLogin('AGRONOMIST')} 
-              className="w-full flex items-center gap-4 p-4 rounded-xl border border-emerald-500/30 bg-slate-900/50 hover:bg-emerald-600/20 hover:border-emerald-500 transition-all group text-left"
-            >
-              <div className="w-12 h-12 rounded-lg bg-emerald-500/10 flex items-center justify-center group-hover:bg-emerald-500/20 transition-colors">
-                <Droplets className="w-6 h-6 text-emerald-400" />
-              </div>
-              <div>
-                <h3 className="font-bold text-white text-sm">Agronomist</h3>
-                <p className="text-xs text-slate-400">Crop Analysis Access</p>
-              </div>
-            </button>
+          <div className="mt-6 text-center">
+            <p className="text-sm text-slate-400">
+              Don't have clearance? <Link href="/register" className="text-indigo-400 hover:text-indigo-300 font-semibold transition-colors">Request Access</Link>
+            </p>
           </div>
 
           <div className="mt-8 text-center">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               © 2026 ANTARIKSH-OS. All rights reserved.
             </p>
           </div>
