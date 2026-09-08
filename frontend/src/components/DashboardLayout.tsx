@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import { auth } from '@/lib/firebase';
 import { 
   LayoutDashboard, Map, Satellite, LineChart, Brain, 
   Bell, Database, FileText, Settings, User, LogOut, 
@@ -23,22 +25,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [role, setRole] = useState<string | null>(null);
+  const { user, role, loading } = useAuth();
 
   useEffect(() => {
-    const storedRole = localStorage.getItem('antariksh_role');
-    if (!storedRole) {
+    if (!loading && !user) {
       router.push('/');
-    } else {
-      setRole(storedRole);
     }
-  }, [router]);
+  }, [user, loading, router]);
 
-  if (!role) return null;
+  if (loading || !user || !role) {
+    return <div className="min-h-screen bg-[#0B1120] flex items-center justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
+  }
 
-  const handleLogout = () => {
-    localStorage.removeItem('antariksh_role');
-    router.push('/');
+  const handleLogout = async () => {
+    try {
+      await auth.signOut();
+      router.push('/');
+    } catch (err) {
+      console.error("Failed to log out", err);
+    }
   };
 
   return (
