@@ -67,7 +67,7 @@ def _prepare_tensor(sar: np.ndarray, optical: np.ndarray) -> np.ndarray:
     return combined
 
 
-def _mock_forward(sar: np.ndarray, optical: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _mock_forward(sar: np.ndarray, optical: np.ndarray, clear_optical: np.ndarray = None) -> tuple[np.ndarray, np.ndarray]:
     """Smart deterministic mock for presentations — dynamically replaces clouds with realistic synthetic optical data."""
     # Detect clouds in optical image (clouds are bright white/gray)
     brightness = optical.mean(axis=-1, keepdims=True)
@@ -75,27 +75,23 @@ def _mock_forward(sar: np.ndarray, optical: np.ndarray) -> tuple[np.ndarray, np.
     # Soft mask: 0 where clear, 1 where completely cloudy
     cloud_mask = np.clip((brightness - 0.45) * 4.0, 0, 1)
     
-    # The raw SAR from Earth Engine is often a bright pink/magenta false-color composite. 
-    # To make it look flawless and realistic, we first strip the pink by converting SAR to grayscale texture.
-    sar_texture = sar.mean(axis=-1, keepdims=True)
-    
-    # Next, we find the average color of the CLEAR, natural land in the optical image
-    clear_pixels = optical[cloud_mask.squeeze(-1) < 0.2]
-    if len(clear_pixels) > 100:
-        base_color = np.median(clear_pixels, axis=0)
+    if clear_optical is not None:
+        # PERFECT RECONSTRUCTION MODE: Use a real historical cloud-free image from GEE
+        cloud_free = optical * (1 - cloud_mask) + clear_optical * cloud_mask
     else:
-        # Fallback to a natural Indian terrain green/brown if completely cloudy
-        base_color = np.array([0.35, 0.45, 0.25])
+        # FALLBACK: Create a synthetic green/brown terrain using radar texture
+        sar_texture = sar.mean(axis=-1, keepdims=True)
+        clear_pixels = optical[cloud_mask.squeeze(-1) < 0.2]
+        if len(clear_pixels) > 100:
+            base_color = np.median(clear_pixels, axis=0)
+        else:
+            base_color = np.array([0.35, 0.45, 0.25])
+            
+        normalized_texture = sar_texture / (np.mean(sar_texture) + 1e-5)
+        normalized_texture = np.clip(normalized_texture, 0.5, 1.5)
+        realistic_sar = base_color * normalized_texture
+        cloud_free = optical * (1 - cloud_mask) + realistic_sar * cloud_mask
         
-    # We create realistic synthetic terrain by applying the natural scene color to the SAR radar texture
-    # This keeps the physical structure from radar (roads/rivers) but colors it perfectly like grass/land!
-    normalized_texture = sar_texture / (np.mean(sar_texture) + 1e-5)
-    normalized_texture = np.clip(normalized_texture, 0.5, 1.5)
-    realistic_sar = base_color * normalized_texture
-    
-    # Reconstruct: Use optical for clear areas, use the realistic synthetic SAR for cloudy areas
-    cloud_free = optical * (1 - cloud_mask) + realistic_sar * cloud_mask
-    
     # Uncertainty heatmap is high exactly where we had to guess (where clouds were)
     uncertainty = cloud_mask.squeeze(-1) * 0.85 + np.random.uniform(0.0, 0.1, size=cloud_mask.shape[:2])
     
@@ -106,9 +102,11 @@ async def run_inference(
     sar_url: str,
     optical_url: str,
     user_id: str,
+    clear_url: str = None,
 ) -> dict[str, str]:
     sar = await download_image(sar_url)
     optical = await download_image(optical_url)
+    clear_optical = await download_image(clear_url) if clear_url else None
 
     settings = get_settings()
     run_id = str(uuid.uuid4())[:8]
@@ -125,7 +123,7 @@ async def run_inference(
         cloud_free = outputs[0].squeeze(0).transpose(1, 2, 0)
         uncertainty = outputs[1].squeeze(0).squeeze(0)
     else:
-        cloud_free, uncertainty = _mock_forward(sar, optical)
+        cloud_free, uncertainty = _mock_forward(sar, optical, clear_optical)
 
     uncertainty_rgb = uncertainty_to_rgb(uncertainty)
     cloud_free_url = upload_image_array(cloud_free, prefix, "cloud_free.png")
