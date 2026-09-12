@@ -27,3 +27,9 @@ Thumbs.db
 
 # Data
 data/
+
+# Datasets
+pune_dataset.zip
+
+*.onnx
+*.onnx.data

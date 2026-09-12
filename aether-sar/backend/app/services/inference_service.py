@@ -47,23 +47,13 @@ def _load_model() -> tuple[ort.InferenceSession | None, str, bool]:
 
 def _prepare_tensor(sar: np.ndarray, optical: np.ndarray) -> np.ndarray:
     target_size = (256, 256)
-    sar_t = torch.from_numpy(sar).permute(2, 0, 1).unsqueeze(0)
-    opt_t = torch.from_numpy(optical).permute(2, 0, 1).unsqueeze(0)
+    sar_t = torch.from_numpy(sar).permute(2, 0, 1).unsqueeze(0).float()
+    opt_t = torch.from_numpy(optical).permute(2, 0, 1).unsqueeze(0).float()
     sar_t = F.interpolate(sar_t, size=target_size, mode="bilinear", align_corners=False).numpy()
     opt_t = F.interpolate(opt_t, size=target_size, mode="bilinear", align_corners=False).numpy()
     
-    # FFT Cross-Attention logic to fuse SAR and Optical frequencies in the mathematical domain
-    sar_fft = fft.fft2(sar_t)
-    opt_fft = fft.fft2(opt_t)
-    
-    # Cross-attention in frequency domain
-    sar_mag = np.abs(sar_fft)
-    opt_phase = np.angle(opt_fft)
-    
-    fused_fft = sar_mag * np.exp(1j * opt_phase)
-    fused = np.real(fft.ifft2(fused_fft)).astype(np.float32)
-    
-    combined = np.concatenate([sar_t, opt_t, fused], axis=1)
+    # Model expects 6 channels (SAR + Optical)
+    combined = np.concatenate([sar_t, opt_t], axis=1)
     return combined
 
 
