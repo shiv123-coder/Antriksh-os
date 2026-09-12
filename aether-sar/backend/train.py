@@ -26,10 +26,12 @@ from app.models.aether_sar_model import AetherSARLoss, DualHeadUNet
 
 
 class SEN12MSCRDataset(Dataset):
-    def __init__(self, root: str, split: str = "train", size: int = 256) -> None:
+    def __init__(self, root: str, split: str = "train", size: int = 256, max_samples: int = None) -> None:
         self.root = Path(root) / split
         self.size = size
         self.samples = sorted((self.root / "cloud_free").glob("*.tif"))
+        if max_samples is not None and max_samples > 0:
+            self.samples = self.samples[:max_samples]
 
     def __len__(self) -> int:
         return len(self.samples)
@@ -70,7 +72,7 @@ def train(args: argparse.Namespace) -> None:
         print(f"Resumed from epoch {start_epoch}/{args.epochs}")
 
     train_loader = DataLoader(
-        SEN12MSCRDataset(args.data_dir, "train", args.image_size),
+        SEN12MSCRDataset(args.data_dir, "train", args.image_size, args.max_samples),
         batch_size=args.batch_size,
         shuffle=True,
         num_workers=args.workers,
@@ -128,5 +130,6 @@ if __name__ == "__main__":
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--image-size", type=int, default=256)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--max-samples", type=int, default=None, help="Limit dataset size for faster training")
     parser.add_argument("--uncertainty-weight", type=float, default=0.1)
     train(parser.parse_args())
