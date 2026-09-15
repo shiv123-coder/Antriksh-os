@@ -10,7 +10,6 @@ import torch
 import torch.nn.functional as F
 
 import onnxruntime as ort
-import scipy.fft as fft
 
 from pathlib import Path
 
