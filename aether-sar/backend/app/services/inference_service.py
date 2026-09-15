@@ -110,7 +110,7 @@ async def run_inference(
         # ONNX inference
         outputs = session.run(None, {input_name: inputs})
         cloud_free = outputs[0].squeeze(0).transpose(1, 2, 0)
-        uncertainty = outputs[1].squeeze(0).squeeze(0)
+        uncertainty = outputs[1].squeeze(0).mean(axis=0)
     else:
         cloud_free, uncertainty = _mock_forward(sar, optical, clear_optical)
 
