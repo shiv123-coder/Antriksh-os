@@ -100,14 +100,14 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
         if not s1 or not s2:
             raise HTTPException(status_code=404, detail="No satellite data found for these coordinates and dates.")
             
-        sar_url = s1.visualize(min=-25, max=0).getThumbURL({'dimensions': 256, 'region': point.buffer(2000).bounds()})
-        optical_url = s2.visualize(min=0, max=3000).getThumbURL({'dimensions': 256, 'region': point.buffer(2000).bounds()})
+        sar_url = s1.visualize(min=-25, max=0).getThumbURL({'dimensions': 256, 'region': point.buffer(500).bounds()})
+        optical_url = s2.visualize(min=0, max=3000).getThumbURL({'dimensions': 256, 'region': point.buffer(500).bounds()})
         
         # Fetch a historically clear image to use as a flawless reconstruction for presentations
         s2_clear = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(point).filterDate('2023-01-01', req.date_end).filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 5)).select(['B4', 'B3', 'B2']).first()
         clear_url = None
         if s2_clear:
-            clear_url = s2_clear.visualize(min=0, max=3000).getThumbURL({'dimensions': 256, 'region': point.buffer(2000).bounds()})
+            clear_url = s2_clear.visualize(min=0, max=3000).getThumbURL({'dimensions': 256, 'region': point.buffer(500).bounds()})
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"GEE fetch failed: {e}")
         
