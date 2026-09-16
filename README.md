@@ -1,6 +1,6 @@
 # ANTARIKSH-OS
 
-An AI-powered, real-time enterprise geospatial intelligence platform designed for disaster management, topological routing, and space telemetry. Built entirely as an **Edge AI architecture**, Antariksh-OS executes heavy Deep Learning models directly on local hardware without cloud dependencies, guaranteeing survival during total internet blackouts.
+ANTARIKSH-OS (AETHER-SAR Module): An AI-driven, multi-sensor earth observation platform performing real-time radar-guided optical cloud removal with epistemic uncertainty mapping. Built entirely as an **Edge AI architecture**, it executes heavy Deep Learning models directly on local hardware without cloud dependencies, guaranteeing survival during total internet blackouts.
 
 ## System Pipeline Integration
 
