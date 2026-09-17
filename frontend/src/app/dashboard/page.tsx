@@ -239,6 +239,65 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* CORE SYSTEM MODULES */}
+        <div className="mt-2 mb-4">
+          <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+            <div className="w-1.5 h-5 bg-indigo-500 rounded-full" />
+            Antariksh-OS Core Modules
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            {/* Module 1 */}
+            <Link href="/cloud-removal" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
+              <div className="flex justify-between items-start mb-4">
+                <div className="w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 group-hover:scale-110 transition-transform">
+                  <Satellite className="w-5 h-5 text-indigo-400" />
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md">Online</span>
+              </div>
+              <h4 className="text-md font-bold text-white mb-1">1. Aether-SAR</h4>
+              <p className="text-xs text-slate-400 flex-1">Radar-guided optical cloud removal AI. Pierces through monsoon clouds for clear vision.</p>
+            </Link>
+
+            {/* Module 2 */}
+            <Link href="/crop-analysis" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
+              <div className="flex justify-between items-start mb-4">
+                <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 group-hover:scale-110 transition-transform">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-400"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md">Online</span>
+              </div>
+              <h4 className="text-md font-bold text-white mb-1">2. Spectra-Flow</h4>
+              <p className="text-xs text-slate-400 flex-1">Hyperspectral analysis for crop water stress, flood mask detection, and NDWI mapping.</p>
+            </Link>
+
+            {/* Module 3 */}
+            <Link href="/routing-map" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-blue-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
+              <div className="flex justify-between items-start mb-4">
+                <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center border border-blue-500/20 group-hover:scale-110 transition-transform">
+                  <MapPin className="w-5 h-5 text-blue-400" />
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md">Online</span>
+              </div>
+              <h4 className="text-md font-bold text-white mb-1">3. Geo-Graph</h4>
+              <p className="text-xs text-slate-400 flex-1">Topological routing and resilience engine. Calculates safe evacuation routes avoiding floods.</p>
+            </Link>
+
+            {/* Module 4 */}
+            <Link href="/space-defense" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-amber-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
+              <div className="flex justify-between items-start mb-4">
+                <div className="w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center border border-amber-500/20 group-hover:scale-110 transition-transform">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-amber-400"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2 py-1 rounded-md">In Development</span>
+              </div>
+              <h4 className="text-md font-bold text-white mb-1">4. Surya-Shield</h4>
+              <p className="text-xs text-slate-400 flex-1">Tracks Aditya-L1 solar X-ray data for advanced warning of severe satellite-killing solar flares.</p>
+            </Link>
+
+          </div>
+        </div>
+
       </div>
     </DashboardLayout>
   );

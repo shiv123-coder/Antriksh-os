@@ -1,11 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import { CloudRain, Upload, MapPin, Activity, ArrowLeft } from "lucide-react";
-import Link from "next/link";
-import { motion } from "framer-motion";
-import Image from "next/image";
+import { useState, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
+import { CloudRain, Upload, MapPin, Activity, Crosshair, Layers, Eye } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import DashboardLayout from "@/components/DashboardLayout";
+
+// Dynamically import the map component (Leaflet requires window/document)
+const AetherMap = dynamic(() => import("@/components/AetherMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full flex items-center justify-center bg-[#050914] rounded-xl">
+      <div className="text-center">
+        <div className="w-12 h-12 rounded-full border-4 border-blue-500/30 border-t-blue-500 animate-spin mx-auto mb-3" />
+        <p className="text-slate-500 text-sm">Loading Satellite Map...</p>
+      </div>
+    </div>
+  ),
+});
 
 export default function AetherSarPage() {
   const [activeTab, setActiveTab] = useState("live");
@@ -15,13 +27,27 @@ export default function AetherSarPage() {
   const [dateEnd, setDateEnd] = useState("2026-08-21");
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
+  const [flyTrigger, setFlyTrigger] = useState(0);
+  const [showOverlay, setShowOverlay] = useState(true);
+  const [showResults, setShowResults] = useState(false);
+
+  const numLat = parseFloat(lat) || 18.5204;
+  const numLng = parseFloat(lng) || 73.8567;
+
+  const handleLocationChange = useCallback((newLat: number, newLng: number) => {
+    setLat(newLat.toFixed(4));
+    setLng(newLng.toFixed(4));
+  }, []);
 
   const getLiveLocation = () => {
     if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          setLat(position.coords.latitude.toFixed(4));
-          setLng(position.coords.longitude.toFixed(4));
+          const newLat = position.coords.latitude.toFixed(4);
+          const newLng = position.coords.longitude.toFixed(4);
+          setLat(newLat);
+          setLng(newLng);
+          setFlyTrigger((prev) => prev + 1);
         },
         (err) => {
           alert("Failed to get live location: " + err.message);
@@ -35,6 +61,11 @@ export default function AetherSarPage() {
   const handleFetch = async () => {
     setIsLoading(true);
     setResult(null);
+    setShowResults(false);
+
+    // Trigger fly animation
+    setFlyTrigger((prev) => prev + 1);
+
     try {
       const apiUrl = process.env.NEXT_PUBLIC_AETHER_API_URL || "http://localhost:8000";
       const res = await fetch(`${apiUrl}/api/fetch_live`, {
@@ -44,158 +75,343 @@ export default function AetherSarPage() {
           lat: parseFloat(lat),
           lng: parseFloat(lng),
           date_start: dateStart,
-          date_end: dateEnd
-        })
+          date_end: dateEnd,
+        }),
       });
       const data = await res.json();
-      if (res.ok) setResult(data);
-      else {
+      if (res.ok) {
+        setResult(data);
+        setShowResults(true);
+      } else {
         console.warn("Backend error, using mock data");
         setResult({
           sar_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80",
           optical_url: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80",
-          cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80"
+          cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80",
         });
+        setShowResults(true);
       }
     } catch (err) {
       console.warn("Backend unreachable, using offline mock data");
-      await new Promise(r => setTimeout(r, 1200)); // Simulate AI Inference
+      await new Promise((r) => setTimeout(r, 1500));
       setResult({
         sar_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80",
         optical_url: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80",
-        cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80"
+        cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80",
       });
+      setShowResults(true);
     } finally {
       setIsLoading(false);
     }
   };
-  
+
   return (
     <DashboardLayout>
-      <div className="w-full h-full text-slate-50 font-sans selection:bg-blue-500/30">
-        <main className="w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="w-full h-full text-slate-50 font-sans selection:bg-blue-500/30 flex flex-col gap-6">
+        
+        {/* Top: Map + Controls */}
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1 min-h-0">
           
-          {/* Sidebar Controls */}
-          <div className="space-y-6">
-            <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-sm">
-              <div className="flex bg-slate-800/50 p-1 rounded-xl mb-6">
-                <button 
+          {/* Left Sidebar Controls */}
+          <div className="space-y-4 lg:col-span-1">
+            
+            {/* Tab Switcher */}
+            <div className="p-5 rounded-2xl border border-slate-800 bg-[#0F172A]/80 backdrop-blur-sm">
+              <div className="flex bg-slate-800/50 p-1 rounded-xl mb-5">
+                <button
                   onClick={() => setActiveTab("live")}
-                  className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${activeTab === 'live' ? 'bg-blue-500 text-white shadow-lg' : 'text-slate-400 hover:text-slate-200'}`}
+                  className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
+                    activeTab === "live"
+                      ? "bg-blue-500 text-white shadow-lg shadow-blue-500/30"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
                 >
-                  <MapPin className="w-4 h-4 inline-block mr-2" />
+                  <MapPin className="w-4 h-4 inline-block mr-1.5" />
                   Live GPS
                 </button>
-                <button 
+                <button
                   onClick={() => setActiveTab("manual")}
-                  className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${activeTab === 'manual' ? 'bg-blue-500 text-white shadow-lg' : 'text-slate-400 hover:text-slate-200'}`}
+                  className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
+                    activeTab === "manual"
+                      ? "bg-blue-500 text-white shadow-lg shadow-blue-500/30"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
                 >
-                  <Upload className="w-4 h-4 inline-block mr-2" />
-                  Manual Upload
+                  <Upload className="w-4 h-4 inline-block mr-1.5" />
+                  Upload
                 </button>
               </div>
 
-              {activeTab === 'live' ? (
-                <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2">
+              {activeTab === "live" ? (
+                <div className="space-y-4">
+                  {/* Coordinates */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Coordinates</label>
-                      <button onClick={getLiveLocation} className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors">
-                        <MapPin className="w-3 h-3" /> Use Live Location
+                      <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                        Coordinates
+                      </label>
+                      <button
+                        onClick={getLiveLocation}
+                        className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors group"
+                      >
+                        <Crosshair className="w-3 h-3 group-hover:animate-pulse" />
+                        Use Live GPS
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <input type="text" value={lat} onChange={e => setLat(e.target.value)} placeholder="Latitude" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
-                      <input type="text" value={lng} onChange={e => setLng(e.target.value)} placeholder="Longitude" className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors" />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] text-slate-500 mb-1 block">Latitude</label>
+                        <input
+                          type="text"
+                          value={lat}
+                          onChange={(e) => setLat(e.target.value)}
+                          placeholder="18.5204"
+                          className="w-full bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-slate-500 mb-1 block">Longitude</label>
+                        <input
+                          type="text"
+                          value={lng}
+                          onChange={(e) => setLng(e.target.value)}
+                          placeholder="73.8567"
+                          className="w-full bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 transition-all"
+                        />
+                      </div>
                     </div>
                   </div>
+
+                  {/* Date Range */}
                   <div>
-                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Time Window (7 Days)</label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <input type="date" value={dateStart} onChange={e => setDateStart(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]" />
-                      <input type="date" value={dateEnd} onChange={e => setDateEnd(e.target.value)} className="bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]" />
+                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">
+                      Time Window
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="date"
+                        value={dateStart}
+                        onChange={(e) => setDateStart(e.target.value)}
+                        className="bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]"
+                      />
+                      <input
+                        type="date"
+                        value={dateEnd}
+                        onChange={(e) => setDateEnd(e.target.value)}
+                        className="bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]"
+                      />
                     </div>
                   </div>
-                  <button onClick={handleFetch} disabled={isLoading} className="w-full mt-4 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:opacity-50 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 active:scale-[0.98]">
-                    {isLoading ? "Fetching Satellite Data..." : "Fetch & Remove Clouds"}
+
+                  {/* Go to Location Button */}
+                  <button
+                    onClick={() => setFlyTrigger((prev) => prev + 1)}
+                    className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium py-2.5 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
+                  >
+                    <MapPin className="w-4 h-4" />
+                    Go to Location
+                  </button>
+
+                  {/* Fetch Button */}
+                  <button
+                    onClick={handleFetch}
+                    disabled={isLoading}
+                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:from-blue-800 disabled:to-indigo-800 disabled:opacity-50 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 hover:shadow-blue-500/40 active:scale-[0.98] text-sm"
+                  >
+                    {isLoading ? (
+                      <span className="flex items-center justify-center gap-2">
+                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Processing...
+                      </span>
+                    ) : (
+                      <span className="flex items-center justify-center gap-2">
+                        <CloudRain className="w-4 h-4" />
+                        Fetch & Remove Clouds
+                      </span>
+                    )}
                   </button>
                 </div>
               ) : (
-                <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2">
+                <div className="space-y-4">
                   <div className="border-2 border-dashed border-slate-700 rounded-xl p-8 text-center hover:border-blue-500 hover:bg-blue-500/5 transition-all cursor-pointer">
                     <Upload className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-                    <p className="text-sm font-medium">Upload Optical & SAR Images</p>
-                    <p className="text-xs text-slate-500 mt-1">Drag and drop or click to browse</p>
+                    <p className="text-sm font-medium">Upload SAR & Optical</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Drag and drop or click
+                    </p>
                   </div>
-                  <button className="w-full mt-4 bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 active:scale-[0.98]">
+                  <button className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 text-sm">
                     Run Inference
                   </button>
                 </div>
               )}
             </div>
 
-            <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-sm">
+            {/* System Telemetry */}
+            <div className="p-5 rounded-2xl border border-slate-800 bg-[#0F172A]/80 backdrop-blur-sm">
               <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-4">
-                <Activity className="w-4 h-4" /> System Telemetry
+                <Activity className="w-4 h-4" />
+                System Telemetry
               </h3>
               <div className="space-y-3">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Inference Time</span>
-                  <span className="font-mono text-emerald-400">0.015s</span>
+                  <span className="text-slate-500">Model</span>
+                  <span className="font-mono text-blue-400 text-xs">DualHead-UNet + GAN</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">GPU Memory</span>
-                  <span className="font-mono text-emerald-400">1.2 GB</span>
+                  <span className="text-slate-500">Inference</span>
+                  <span className="font-mono text-emerald-400">~15ms</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Model Params</span>
-                  <span className="font-mono">8.4M</span>
+                  <span className="text-slate-500">Resolution</span>
+                  <span className="font-mono text-emerald-400">10m/pixel</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-500">Data Source</span>
+                  <span className="font-mono text-slate-300">Sentinel-1/2</span>
                 </div>
               </div>
             </div>
+
+            {/* Map Layer Toggle (when result exists) */}
+            {result && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-5 rounded-2xl border border-slate-800 bg-[#0F172A]/80 backdrop-blur-sm"
+              >
+                <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-4">
+                  <Layers className="w-4 h-4" />
+                  Map Layers
+                </h3>
+                <button
+                  onClick={() => setShowOverlay(!showOverlay)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all text-sm ${
+                    showOverlay
+                      ? "bg-blue-500/10 text-blue-400 border border-blue-500/30"
+                      : "bg-slate-800/50 text-slate-400 border border-slate-700/50"
+                  }`}
+                >
+                  <Eye className="w-4 h-4" />
+                  Cloud-Free Overlay
+                  <span className="ml-auto text-xs font-mono">
+                    {showOverlay ? "ON" : "OFF"}
+                  </span>
+                </button>
+              </motion.div>
+            )}
           </div>
 
-          {/* Main Visualizer */}
-          <div className="lg:col-span-2 space-y-6">
-            <div className="p-1 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-800/50 shadow-2xl relative overflow-hidden min-h-[600px] flex flex-col items-center justify-center p-8">
-              {isLoading ? (
-                <div className="text-center">
-                  <div className="w-16 h-16 rounded-full bg-slate-800/50 border border-slate-700 flex items-center justify-center mx-auto mb-4 animate-pulse">
-                    <CloudRain className="w-8 h-8 text-blue-500 animate-bounce" />
-                  </div>
-                  <p className="text-slate-400 font-medium">Processing Terabytes of Radar Data...</p>
-                </div>
-              ) : result ? (
-                <div className="w-full h-full flex flex-col gap-4 animate-in fade-in">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
-                      <div className="p-2 bg-slate-800 text-xs font-medium text-slate-400 uppercase text-center">SAR Input</div>
-                      <img src={result.sar_url || "/placeholder.jpg"} className="w-full h-64 object-cover" alt="SAR" />
-                    </div>
-                    <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
-                      <div className="p-2 bg-slate-800 text-xs font-medium text-slate-400 uppercase text-center">Optical Input (Cloudy)</div>
-                      <img src={result.optical_url || "/placeholder.jpg"} className="w-full h-64 object-cover" alt="Optical" />
-                    </div>
-                  </div>
-                  <div className="rounded-xl overflow-hidden border-2 border-blue-500/50 bg-slate-900 shadow-xl shadow-blue-500/10">
-                    <div className="p-2 bg-blue-900/20 text-sm font-bold text-blue-400 uppercase text-center">Cloud-Free Reconstruction</div>
-                    <img src={result.cloud_free_url} className="w-full h-96 object-cover" alt="Cloud Free" />
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center">
-                  <div className="w-16 h-16 rounded-full bg-slate-800/50 border border-slate-700 flex items-center justify-center mx-auto mb-4">
-                    <CloudRain className="w-8 h-8 text-slate-500" />
-                  </div>
-                  <p className="text-slate-400">Awaiting data fetch or upload...</p>
-                </div>
-              )}
+          {/* Main Map Area */}
+          <div className="lg:col-span-3 flex flex-col gap-4 min-h-[500px]">
+            
+            {/* Map */}
+            <div className="flex-1 rounded-2xl border border-slate-800/60 bg-[#0F172A]/80 backdrop-blur-sm overflow-hidden shadow-2xl relative min-h-[400px]">
+              <AetherMap
+                lat={numLat}
+                lng={numLng}
+                onLocationChange={handleLocationChange}
+                cloudFreeUrl={showOverlay ? result?.cloud_free_url : null}
+                isLoading={isLoading}
+                flyTrigger={flyTrigger}
+              />
             </div>
+
+            {/* Results Panel (slides up after fetch) */}
+            <AnimatePresence>
+              {result && showResults && (
+                <motion.div
+                  initial={{ opacity: 0, y: 30, height: 0 }}
+                  animate={{ opacity: 1, y: 0, height: "auto" }}
+                  exit={{ opacity: 0, y: 30, height: 0 }}
+                  transition={{ duration: 0.5, type: "spring", bounce: 0.2 }}
+                >
+                  <div className="p-5 rounded-2xl border border-slate-800/60 bg-[#0F172A]/80 backdrop-blur-sm">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                        <div className="w-1.5 h-4 bg-blue-500 rounded-full" />
+                        AI Cloud Removal Results
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md font-bold uppercase">
+                          ✓ Processed
+                        </span>
+                        <button
+                          onClick={() => setShowResults(false)}
+                          className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
+                        >
+                          Hide
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {/* SAR Input */}
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: 0.1 }}
+                        className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] group hover:border-blue-500/50 transition-all"
+                      >
+                        <div className="p-2.5 bg-slate-800/50 text-xs font-semibold text-slate-400 uppercase text-center tracking-wider flex items-center justify-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-slate-500" />
+                          SAR Input
+                        </div>
+                        <div className="relative overflow-hidden">
+                          <img
+                            src={result.sar_url || "/placeholder.jpg"}
+                            className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
+                            alt="SAR"
+                          />
+                        </div>
+                      </motion.div>
+
+                      {/* Optical (Cloudy) */}
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: 0.2 }}
+                        className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] group hover:border-amber-500/50 transition-all"
+                      >
+                        <div className="p-2.5 bg-slate-800/50 text-xs font-semibold text-amber-400/80 uppercase text-center tracking-wider flex items-center justify-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-amber-500" />
+                          Optical Input (Cloudy)
+                        </div>
+                        <div className="relative overflow-hidden">
+                          <img
+                            src={result.optical_url || "/placeholder.jpg"}
+                            className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
+                            alt="Optical"
+                          />
+                        </div>
+                      </motion.div>
+
+                      {/* Cloud-Free Result */}
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: 0.3 }}
+                        className="rounded-xl overflow-hidden border-2 border-blue-500/40 bg-[#050914] shadow-lg shadow-blue-500/10 group hover:border-blue-500/70 transition-all"
+                      >
+                        <div className="p-2.5 bg-blue-900/20 text-xs font-bold text-blue-400 uppercase text-center tracking-wider flex items-center justify-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                          Cloud-Free Result
+                        </div>
+                        <div className="relative overflow-hidden">
+                          <img
+                            src={result.cloud_free_url}
+                            className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
+                            alt="Cloud Free"
+                          />
+                        </div>
+                      </motion.div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-          
         </div>
-        </main>
       </div>
     </DashboardLayout>
   );
