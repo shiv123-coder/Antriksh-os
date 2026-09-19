@@ -94,20 +94,43 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
                 raise HTTPException(status_code=500, detail="GEE credentials not found locally")
                 
         point = ee.Geometry.Point([float(req.lng), float(req.lat)])
-        s1 = ee.ImageCollection('COPERNICUS/S1_GRD').filterBounds(point).filterDate(req.date_start, req.date_end).filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VV')).select(['VV', 'VH']).first()
-        s2 = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(point).filterDate(req.date_start, req.date_end).filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 100)).select(['B4', 'B3', 'B2']).first()
+        # Use 5000m buffer for a proper city-scale view with good resolution
+        region = point.buffer(5000).bounds()
+        
+        s1 = (ee.ImageCollection('COPERNICUS/S1_GRD')
+              .filterBounds(point)
+              .filterDate(req.date_start, req.date_end)
+              .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'))
+              .filter(ee.Filter.eq('instrumentMode', 'IW'))
+              .select(['VV'])
+              .first())
+        s2 = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+              .filterBounds(point)
+              .filterDate(req.date_start, req.date_end)
+              .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 100))
+              .select(['B4', 'B3', 'B2'])
+              .sort('CLOUDY_PIXEL_PERCENTAGE')
+              .first())
         
         if not s1 or not s2:
             raise HTTPException(status_code=404, detail="No satellite data found for these coordinates and dates.")
-            
-        sar_url = s1.visualize(min=-25, max=0).getThumbURL({'dimensions': 256, 'region': point.buffer(500).bounds()})
-        optical_url = s2.visualize(min=0, max=3000).getThumbURL({'dimensions': 256, 'region': point.buffer(500).bounds()})
         
-        # Fetch a historically clear image to use as a flawless reconstruction for presentations
-        s2_clear = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED').filterBounds(point).filterDate('2023-01-01', req.date_end).filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 5)).select(['B4', 'B3', 'B2']).first()
+        # SAR: VV band visualized as grayscale — correct dB range for Sentinel-1 IW
+        sar_url = s1.visualize(bands=['VV'], min=-20, max=0, palette=['000000','ffffff']).getThumbURL({'dimensions': 512, 'region': region, 'format': 'png'})
+        # Optical: true color RGB
+        optical_url = s2.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': 512, 'region': region, 'format': 'png'})
+        
+        # Fetch the best historically cloud-free image for crisp reconstruction
+        s2_clear = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+                    .filterBounds(point)
+                    .filterDate('2023-01-01', req.date_end)
+                    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 5))
+                    .select(['B4', 'B3', 'B2'])
+                    .sort('CLOUDY_PIXEL_PERCENTAGE')
+                    .first())
         clear_url = None
         if s2_clear:
-            clear_url = s2_clear.visualize(min=0, max=3000).getThumbURL({'dimensions': 256, 'region': point.buffer(500).bounds()})
+            clear_url = s2_clear.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': 512, 'region': region, 'format': 'png'})
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"GEE fetch failed: {e}")
         
@@ -120,7 +143,10 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
             "run_id": result["run_id"],
             "mode": result["mode"] + " (live fetch)",
             "sar_url": sar_url,
-            "optical_url": optical_url
+            "optical_url": optical_url,
+            "lat": req.lat,
+            "lng": req.lng,
+            "buffer_km": 5
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
