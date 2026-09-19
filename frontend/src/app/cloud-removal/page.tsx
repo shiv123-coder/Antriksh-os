@@ -20,16 +20,23 @@ const AetherMap = dynamic(() => import("@/components/AetherMap"), {
 });
 
 export default function AetherSarPage() {
+  // Auto-compute real-time date range: always last 14 days
+  const today = new Date();
+  const prior14 = new Date(today);
+  prior14.setDate(today.getDate() - 14);
+  const fmt = (d: Date) => d.toISOString().split("T")[0];
+
   const [activeTab, setActiveTab] = useState("live");
   const [lat, setLat] = useState("18.5204");
   const [lng, setLng] = useState("73.8567");
-  const [dateStart, setDateStart] = useState("2026-08-14");
-  const [dateEnd, setDateEnd] = useState("2026-08-21");
+  const [dateStart, setDateStart] = useState(fmt(prior14));
+  const [dateEnd, setDateEnd] = useState(fmt(today));
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [flyTrigger, setFlyTrigger] = useState(0);
   const [showOverlay, setShowOverlay] = useState(true);
   const [showResults, setShowResults] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
   const numLat = parseFloat(lat) || 18.5204;
   const numLng = parseFloat(lng) || 73.8567;
@@ -40,22 +47,37 @@ export default function AetherSarPage() {
   }, []);
 
   const getLiveLocation = () => {
-    if ("geolocation" in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const newLat = position.coords.latitude.toFixed(4);
-          const newLng = position.coords.longitude.toFixed(4);
-          setLat(newLat);
-          setLng(newLng);
-          setFlyTrigger((prev) => prev + 1);
-        },
-        (err) => {
-          alert("Failed to get live location: " + err.message);
-        }
-      );
-    } else {
+    if (!("geolocation" in navigator)) {
       alert("Geolocation is not supported by this browser.");
+      return;
     }
+    setGpsStatus("loading");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const newLat = position.coords.latitude.toFixed(4);
+        const newLng = position.coords.longitude.toFixed(4);
+        setLat(newLat);
+        setLng(newLng);
+        setGpsStatus("done");
+        setFlyTrigger((prev) => prev + 1);
+        setTimeout(() => setGpsStatus("idle"), 3000);
+      },
+      (err) => {
+        setGpsStatus("error");
+        if (err.code === 1) {
+          alert(
+            "Location blocked by browser.\n\n" +
+            "Fix in Chrome: Click the lock icon in the address bar → Site Settings → Location → Allow."
+          );
+        } else if (err.code === 2) {
+          alert("Could not determine location. Make sure GPS / Wi-Fi is enabled.");
+        } else {
+          alert("Location request timed out. Please try again.");
+        }
+        setTimeout(() => setGpsStatus("idle"), 3000);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
   };
 
   const handleFetch = async () => {
@@ -152,10 +174,30 @@ export default function AetherSarPage() {
                       </label>
                       <button
                         onClick={getLiveLocation}
-                        className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors group"
+                        disabled={gpsStatus === "loading"}
+                        className="text-xs flex items-center gap-1 transition-colors disabled:opacity-60"
                       >
-                        <Crosshair className="w-3 h-3 group-hover:animate-pulse" />
-                        Use Live GPS
+                        {gpsStatus === "loading" ? (
+                          <>
+                            <div className="w-3 h-3 border border-blue-400 border-t-transparent rounded-full animate-spin" />
+                            <span className="text-blue-400">Locating...</span>
+                          </>
+                        ) : gpsStatus === "done" ? (
+                          <>
+                            <Crosshair className="w-3 h-3 text-emerald-400" />
+                            <span className="text-emerald-400">GPS Fixed!</span>
+                          </>
+                        ) : gpsStatus === "error" ? (
+                          <>
+                            <Crosshair className="w-3 h-3 text-red-400" />
+                            <span className="text-red-400">Blocked — allow location</span>
+                          </>
+                        ) : (
+                          <>
+                            <Crosshair className="w-3 h-3 text-blue-400 hover:animate-pulse" />
+                            <span className="text-blue-400 hover:text-blue-300">Use Live GPS</span>
+                          </>
+                        )}
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
