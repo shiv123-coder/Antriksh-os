@@ -9,6 +9,8 @@ firebase-service-account.json
 *gee*.json
 aether-sar-gee-*.json
 weights/*.pth
+weights/*.pt
+*.pt
 
 # Node
 node_modules/
