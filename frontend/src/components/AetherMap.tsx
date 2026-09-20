@@ -39,22 +39,12 @@ export default function AetherMap({
       attributionControl: true,
     });
 
-    // Dark satellite tiles
+    // Standard OpenStreetMap (Free, no API key, green/natural look)
     L.tileLayer(
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
       {
-        attribution: "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics",
+        attribution: "© OpenStreetMap contributors",
         maxZoom: 19,
-      }
-    ).addTo(map);
-
-    // Add a subtle labels layer on top
-    L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png",
-      {
-        attribution: "© OpenStreetMap contributors © CARTO",
-        maxZoom: 19,
-        pane: "overlayPane",
       }
     ).addTo(map);
 
@@ -143,10 +133,14 @@ export default function AetherMap({
     }
 
     if (cloudFreeUrl) {
-      // Create bounds around the marker (approximately 500m radius → ~0.005 degrees)
+      // Calculate precise Earth Engine bounds (500m buffer accounting for Earth's curvature at Pune's latitude)
+      // 1 deg Lat = 111.32km. 1 deg Lng at 18.5 deg = 105.53km
+      const latOffset = 500 / 111320; // 0.00449
+      const lngOffset = 500 / 105530; // 0.00473
+      
       const bounds: L.LatLngBoundsExpression = [
-        [lat - 0.005, lng - 0.005],
-        [lat + 0.005, lng + 0.005],
+        [lat - latOffset, lng - lngOffset],
+        [lat + latOffset, lng + lngOffset],
       ];
 
       const overlay = L.imageOverlay(cloudFreeUrl, bounds, {
