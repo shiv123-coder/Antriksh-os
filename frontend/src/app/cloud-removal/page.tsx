@@ -36,6 +36,7 @@ export default function AetherSarPage() {
   const [flyTrigger, setFlyTrigger] = useState(0);
   const [showOverlay, setShowOverlay] = useState(true);
   const [showResults, setShowResults] = useState(false);
+  const [landAnalysis, setLandAnalysis] = useState<any>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
   const numLat = parseFloat(lat) || 18.5204;
@@ -83,6 +84,7 @@ export default function AetherSarPage() {
   const handleFetch = async () => {
     setIsLoading(true);
     setResult(null);
+    setLandAnalysis(null);
     setShowResults(false);
 
     // Trigger fly animation
@@ -90,19 +92,33 @@ export default function AetherSarPage() {
 
     try {
       const apiUrl = process.env.NEXT_PUBLIC_AETHER_API_URL || "http://localhost:8000";
-      const res = await fetch(`${apiUrl}/api/fetch_live`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lat: parseFloat(lat),
-          lng: parseFloat(lng),
-          date_start: dateStart,
-          date_end: dateEnd,
+      
+      const payload = {
+        lat: parseFloat(lat),
+        lng: parseFloat(lng),
+        date_start: dateStart,
+        date_end: dateEnd,
+      };
+
+      const [res, landRes] = await Promise.all([
+        fetch(`${apiUrl}/api/fetch_live`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
         }),
-      });
+        fetch(`${apiUrl}/api/analyze_land`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => null)
+      ]);
+      
       const data = await res.json();
       if (res.ok) {
         setResult(data);
+        if (landRes && landRes.ok) {
+           setLandAnalysis(await landRes.json());
+        }
         setShowResults(true);
       } else {
         console.warn("Backend error, using mock data");
@@ -448,6 +464,96 @@ export default function AetherSarPage() {
                         </div>
                       </motion.div>
                     </div>
+
+                    {/* NEW: Enhanced Analysis Section */}
+                    {landAnalysis && (
+                      <div className="mt-6 border-t border-slate-800/60 pt-6">
+                        <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-4">
+                          <div className="w-1.5 h-4 bg-indigo-500 rounded-full" />
+                          Enhanced Land Analysis
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          
+                          {/* 3D Terrain Placeholder (Future) */}
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.4 }}
+                            className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] relative group h-56 flex items-center justify-center"
+                          >
+                            <img src={result.cloud_free_url} className="absolute inset-0 w-full h-full object-cover opacity-30 blur-sm" alt="3D background" />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#050914] to-transparent" />
+                            <div className="relative z-10 text-center">
+                              <h4 className="text-slate-200 font-bold mb-2">🏔️ 3D Terrain View</h4>
+                              <p className="text-xs text-slate-400 mb-4 max-w-[200px] mx-auto">Interactive 3D visualization using NASA elevation data.</p>
+                              <button disabled className="px-4 py-2 bg-indigo-600/20 text-indigo-300 rounded-lg text-xs font-semibold cursor-not-allowed border border-indigo-500/30">
+                                Available Tomorrow
+                              </button>
+                            </div>
+                          </motion.div>
+
+                          {/* Land Analysis Data */}
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.5 }}
+                            className="rounded-xl border border-slate-700/50 bg-[#0F172A] p-5 h-56 flex flex-col justify-center"
+                          >
+                            <div className="flex items-center justify-between mb-4">
+                              <h4 className="text-sm font-bold text-slate-200 flex items-center gap-2">
+                                📊 Segmentation Breakdown
+                              </h4>
+                              <span className="text-[10px] text-blue-400 bg-blue-400/10 px-2 py-1 rounded-md font-mono border border-blue-500/20">
+                                NDVI + NDWI
+                              </span>
+                            </div>
+                            
+                            <div className="space-y-4">
+                              {/* Farmland */}
+                              <div>
+                                <div className="flex justify-between text-xs mb-1.5">
+                                  <span className="text-emerald-400 font-medium">Farmland / Crops</span>
+                                  <span className="text-slate-300 font-mono">{landAnalysis.farmland}%</span>
+                                </div>
+                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.farmland}%` }} transition={{ duration: 1, delay: 0.6 }} className="bg-emerald-500 h-full rounded-full" />
+                                </div>
+                              </div>
+                              {/* Urban */}
+                              <div>
+                                <div className="flex justify-between text-xs mb-1.5">
+                                  <span className="text-slate-400 font-medium">Urban / Barren</span>
+                                  <span className="text-slate-300 font-mono">{landAnalysis.urban}%</span>
+                                </div>
+                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.urban}%` }} transition={{ duration: 1, delay: 0.7 }} className="bg-slate-500 h-full rounded-full" />
+                                </div>
+                              </div>
+                              {/* Water */}
+                              <div>
+                                <div className="flex justify-between text-xs mb-1.5">
+                                  <span className="text-blue-400 font-medium">Water Bodies</span>
+                                  <span className="text-slate-300 font-mono">{landAnalysis.water}%</span>
+                                </div>
+                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.water}%` }} transition={{ duration: 1, delay: 0.8 }} className="bg-blue-500 h-full rounded-full" />
+                                </div>
+                              </div>
+                              {/* Vegetation */}
+                              <div>
+                                <div className="flex justify-between text-xs mb-1.5">
+                                  <span className="text-green-500 font-medium">Dense Vegetation / Forest</span>
+                                  <span className="text-slate-300 font-mono">{landAnalysis.vegetation}%</span>
+                                </div>
+                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.vegetation}%` }} transition={{ duration: 1, delay: 0.9 }} className="bg-green-500 h-full rounded-full" />
+                                </div>
+                              </div>
+                            </div>
+                          </motion.div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               )}
