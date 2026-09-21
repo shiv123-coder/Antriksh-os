@@ -83,7 +83,14 @@ def _load_model() -> tuple[torch.nn.Module | None, str, bool]:
     try:
         logging.info("Loading NASA Prithvi Architecture directly...")
         model = PrithviCloudRemover()
-        model.load_state_dict(torch.load(pt_path, map_location=device))
+        checkpoint = torch.load(pt_path, map_location=device)
+        
+        # Handle both raw state_dict and our new indestructible dictionary format
+        if isinstance(checkpoint, dict) and 'model_state' in checkpoint:
+            model.load_state_dict(checkpoint['model_state'])
+        else:
+            model.load_state_dict(checkpoint)
+            
         model = model.to(device)
         model.eval()
         logging.info("✅ Prithvi model loaded successfully!")
