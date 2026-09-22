@@ -554,8 +554,8 @@ export default function AetherSarPage() {
                             <div className="space-y-4">
                               {/* Farmland */}
                               <div>
-                                <div className="flex justify-between text-xs mb-1.5">
-                                  <span className="text-emerald-400 font-medium">Farmland / Crops</span>
+                                <div className="flex justify-between text-xs font-bold text-emerald-400 mb-2">
+                                  <span>Farmland (Sugarcane/Crops)</span>
                                   <span className="text-slate-300 font-mono">{landAnalysis.farmland}%</span>
                                 </div>
                                 <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
@@ -564,8 +564,8 @@ export default function AetherSarPage() {
                               </div>
                               {/* Urban */}
                               <div>
-                                <div className="flex justify-between text-xs mb-1.5">
-                                  <span className="text-slate-400 font-medium">Urban / Barren</span>
+                                <div className="flex justify-between text-xs font-bold text-slate-400 mb-2">
+                                  <span>Barren / Dry Grass / Urban</span>
                                   <span className="text-slate-300 font-mono">{landAnalysis.urban}%</span>
                                 </div>
                                 <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
@@ -574,8 +574,8 @@ export default function AetherSarPage() {
                               </div>
                               {/* Water */}
                               <div>
-                                <div className="flex justify-between text-xs mb-1.5">
-                                  <span className="text-blue-400 font-medium">Water Bodies</span>
+                                <div className="flex justify-between text-xs font-bold text-blue-400 mb-2">
+                                  <span>Water Bodies / Vihirs</span>
                                   <span className="text-slate-300 font-mono">{landAnalysis.water}%</span>
                                 </div>
                                 <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">

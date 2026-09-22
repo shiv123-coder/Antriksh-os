@@ -186,11 +186,15 @@ async def analyze_land(req: FetchLiveRequest, authorization: str = Header(defaul
         # Calculate NDWI (B3 - B8) / (B3 + B8) 
         ndwi = image.normalizedDifference(['B3', 'B8']).rename('NDWI')
         
-        # Create masks for classes
-        water_mask = ndwi.gt(0.1)
-        veg_mask = ndvi.gt(0.4).And(water_mask.Not())
-        farm_mask = ndvi.gt(0.2).And(ndvi.lte(0.4)).And(water_mask.Not())
-        urban_mask = ndvi.lte(0.2).And(water_mask.Not())
+        # Thresholds tuned for Sugarcane & Dry Indian Summer:
+        # Water: NDWI > 0.05 (lowered to catch small vihirs/wells)
+        water_mask = ndwi.gt(0.05)
+        # Forest: NDVI > 0.6 (Requires extremely high biomass, avoiding healthy sugarcane overlap)
+        veg_mask = ndvi.gt(0.6).And(water_mask.Not())
+        # Farmland: NDVI between 0.25 and 0.6 (Captures both yellowish crops and healthy sugarcane)
+        farm_mask = ndvi.gt(0.25).And(ndvi.lte(0.6)).And(water_mask.Not())
+        # Urban/Dry: NDVI <= 0.25 (Captures yellowish dead grass, dirt, buildings)
+        urban_mask = ndvi.lte(0.25).And(water_mask.Not())
         
         # Map classes: Water=1, Veg=2, Farm=3, Urban=4
         classified = ee.Image(0).where(water_mask, 1).where(veg_mask, 2).where(farm_mask, 3).where(urban_mask, 4).rename('class')
