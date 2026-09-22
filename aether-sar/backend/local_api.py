@@ -224,6 +224,60 @@ async def analyze_land(req: FetchLiveRequest, authorization: str = Header(defaul
         logging.error(f"Land analysis failed: {e}")
         return {"farmland": 42, "urban": 28, "water": 12, "vegetation": 18}
 
+@app.post("/api/fetch_3d")
+async def fetch_3d(req: FetchLiveRequest, authorization: str = Header(default="Bearer mock")):
+    try:
+        uid, email = verify_token(authorization)
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Auth failed: {e}")
+        
+    import ee
+    settings = get_settings()
+    try:
+        if not ee.data.is_initialized():
+            if os.path.exists(settings.gee_credentials_path):
+                ee.Initialize(ee.ServiceAccountCredentials('', key_file=settings.gee_credentials_path))
+            else:
+                raise HTTPException(status_code=500, detail="GEE credentials not found locally")
+                
+        point = ee.Geometry.Point([float(req.lng), float(req.lat)])
+        region = point.buffer(5000).bounds()
+        
+        # Fetch NASA SRTM Digital Elevation Model
+        dem = ee.Image('NASA/NASADEM_HGT/001').select('elevation')
+        
+        # Calculate min and max elevation in this exact 5km radius to normalize the heightmap perfectly
+        stats = dem.reduceRegion(
+            reducer=ee.Reducer.minMax(),
+            geometry=region,
+            scale=30,
+            maxPixels=1e9
+        ).getInfo()
+        
+        min_elev = stats.get('elevation_min', 0)
+        max_elev = stats.get('elevation_max', 1000)
+        
+        # Generate an 8-bit grayscale heightmap PNG where black is min_elev and white is max_elev
+        heightmap_url = dem.visualize(
+            min=min_elev, 
+            max=max_elev, 
+            palette=['000000', 'ffffff']
+        ).getThumbURL({
+            'dimensions': 512, 
+            'region': region, 
+            'format': 'png'
+        })
+        
+        return {
+            "heightmap_url": heightmap_url,
+            "min_elev": min_elev,
+            "max_elev": max_elev
+        }
+        
+    except Exception as e:
+        logging.error(f"3D Fetch failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.get("/api/health")
 def health_check():
     return {"status": "healthy"}

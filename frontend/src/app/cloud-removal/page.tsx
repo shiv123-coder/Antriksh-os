@@ -19,6 +19,18 @@ const AetherMap = dynamic(() => import("@/components/AetherMap"), {
   ),
 });
 
+const Terrain3D = dynamic(() => import("@/components/Terrain3D"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full flex items-center justify-center bg-[#050914]">
+      <div className="text-center">
+        <div className="w-8 h-8 rounded-full border-4 border-indigo-500/30 border-t-indigo-500 animate-spin mx-auto mb-3" />
+        <p className="text-slate-500 text-xs">Loading 3D Terrain Engine...</p>
+      </div>
+    </div>
+  ),
+});
+
 export default function AetherSarPage() {
   // Auto-compute real-time date range: always last 14 days
   const today = new Date();
@@ -37,6 +49,7 @@ export default function AetherSarPage() {
   const [showOverlay, setShowOverlay] = useState(true);
   const [showResults, setShowResults] = useState(false);
   const [landAnalysis, setLandAnalysis] = useState<any>(null);
+  const [terrainData, setTerrainData] = useState<any>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
   const numLat = parseFloat(lat) || 18.5204;
@@ -85,6 +98,7 @@ export default function AetherSarPage() {
     setIsLoading(true);
     setResult(null);
     setLandAnalysis(null);
+    setTerrainData(null);
     setShowResults(false);
 
     // Trigger fly animation
@@ -100,13 +114,18 @@ export default function AetherSarPage() {
         date_end: dateEnd,
       };
 
-      const [res, landRes] = await Promise.all([
+      const [res, landRes, terrainRes] = await Promise.all([
         fetch(`${apiUrl}/api/fetch_live`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         }),
         fetch(`${apiUrl}/api/analyze_land`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => null),
+        fetch(`${apiUrl}/api/fetch_3d`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -118,6 +137,9 @@ export default function AetherSarPage() {
         setResult(data);
         if (landRes && landRes.ok) {
            setLandAnalysis(await landRes.json());
+        }
+        if (terrainRes && terrainRes.ok) {
+           setTerrainData(await terrainRes.json());
         }
         setShowResults(true);
       } else {
@@ -474,22 +496,33 @@ export default function AetherSarPage() {
                         </h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           
-                          {/* 3D Terrain Placeholder (Future) */}
+                          {/* 3D Terrain Viewer */}
                           <motion.div
                             initial={{ opacity: 0, scale: 0.95 }}
                             animate={{ opacity: 1, scale: 1 }}
                             transition={{ delay: 0.4 }}
                             className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] relative group h-56 flex items-center justify-center"
                           >
-                            <img src={result.cloud_free_url} className="absolute inset-0 w-full h-full object-cover opacity-30 blur-sm" alt="3D background" />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#050914] to-transparent" />
-                            <div className="relative z-10 text-center">
-                              <h4 className="text-slate-200 font-bold mb-2">🏔️ 3D Terrain View</h4>
-                              <p className="text-xs text-slate-400 mb-4 max-w-[200px] mx-auto">Interactive 3D visualization using NASA elevation data.</p>
-                              <button disabled className="px-4 py-2 bg-indigo-600/20 text-indigo-300 rounded-lg text-xs font-semibold cursor-not-allowed border border-indigo-500/30">
-                                Available Tomorrow
-                              </button>
-                            </div>
+                            {terrainData ? (
+                              <>
+                                <Terrain3D 
+                                  colorUrl={result.cloud_free_url} 
+                                  heightmapUrl={terrainData.heightmap_url} 
+                                  minElev={terrainData.min_elev} 
+                                  maxElev={terrainData.max_elev} 
+                                />
+                                <div className="absolute top-2 left-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
+                                  <p className="text-[10px] font-mono text-slate-300">NASA SRTM DEM</p>
+                                </div>
+                                <div className="absolute bottom-2 right-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
+                                  <p className="text-[10px] font-mono text-indigo-400">Interactive 3D Mode</p>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-center">
+                                <p className="text-xs text-slate-500">Failed to load 3D terrain.</p>
+                              </div>
+                            )}
                           </motion.div>
 
                           {/* Land Analysis Data */}
