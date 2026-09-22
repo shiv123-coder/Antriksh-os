@@ -199,7 +199,7 @@ async def analyze_land(req: FetchLiveRequest, authorization: str = Header(defaul
         # Map classes: Water=1, Veg=2, Farm=3, Urban=4
         classified = ee.Image(0).where(water_mask, 1).where(veg_mask, 2).where(farm_mask, 3).where(urban_mask, 4).rename('class')
         
-        # Reduce region to get counts (30m scale for speed)
+        # Calculate pixel counts using a histogram reducer
         stats = classified.reduceRegion(
             reducer=ee.Reducer.frequencyHistogram(),
             geometry=region,
@@ -207,26 +207,41 @@ async def analyze_land(req: FetchLiveRequest, authorization: str = Header(defaul
             maxPixels=1e9
         ).getInfo()
         
-        counts = stats.get('class', {})
-        water = counts.get('1', 0)
-        veg = counts.get('2', 0)
-        farm = counts.get('3', 0)
-        urban = counts.get('4', 0)
+        # Generate the Semantic Segmentation Overlay Image
+        # Water(1)=Blue, Veg(2)=Green, Farm(3)=Yellow, Urban(4)=Red
+        seg_vis = classified.updateMask(classified.neq(0)).visualize(
+            min=1, 
+            max=4, 
+            palette=['0000FF', '00FF00', 'FFFF00', 'FF0000']
+        )
+        segmentation_url = seg_vis.getThumbURL({
+            'dimensions': '512x512', 
+            'region': region, 
+            'crs': 'EPSG:3857',
+            'format': 'png'
+        })
         
-        total = water + veg + farm + urban
+        counts = stats.get('class', {})
+        water_px = counts.get('1', 0)
+        veg_px = counts.get('2', 0)
+        farm_px = counts.get('3', 0)
+        urban_px = counts.get('4', 0)
+        
+        total = water_px + veg_px + farm_px + urban_px
         if total == 0:
-            return {"farmland": 0, "urban": 0, "water": 0, "vegetation": 0}
+            return {"farmland": 0, "urban": 0, "water": 0, "vegetation": 0, "segmentation_url": None}
             
         return {
-            "farmland": round((farm / total) * 100),
-            "urban": round((urban / total) * 100),
-            "water": round((water / total) * 100),
-            "vegetation": round((veg / total) * 100)
+            "farmland": round((farm_px / total) * 100),
+            "urban": round((urban_px / total) * 100),
+            "water": round((water_px / total) * 100),
+            "vegetation": round((veg_px / total) * 100),
+            "segmentation_url": segmentation_url
         }
         
     except Exception as e:
         logging.error(f"Land analysis failed: {e}")
-        return {"farmland": 42, "urban": 28, "water": 12, "vegetation": 18}
+        return {"farmland": 42, "urban": 28, "water": 12, "vegetation": 18, "segmentation_url": None}
 
 @app.post("/api/fetch_3d")
 async def fetch_3d(req: FetchLiveRequest, authorization: str = Header(default="Bearer mock")):

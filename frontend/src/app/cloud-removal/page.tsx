@@ -504,7 +504,7 @@ export default function AetherSarPage() {
                           <div className="w-1.5 h-4 bg-indigo-500 rounded-full" />
                           Enhanced Land Analysis
                         </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                           
                           {/* 3D Terrain Viewer */}
                           <motion.div
@@ -531,6 +531,31 @@ export default function AetherSarPage() {
                             ) : (
                               <div className="text-center">
                                 <p className="text-xs text-slate-500">Failed to load 3D terrain.</p>
+                              </div>
+                            )}
+                          </motion.div>
+
+                          {/* Semantic Overlay Map */}
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.45 }}
+                            className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] relative group h-56 flex items-center justify-center"
+                          >
+                            {landAnalysis && landAnalysis.segmentation_url ? (
+                              <>
+                                <img src={result.optical_url} className="absolute inset-0 w-full h-full object-cover opacity-50 grayscale group-hover:opacity-100 transition-opacity duration-700" alt="Optical Background" />
+                                <img src={landAnalysis.segmentation_url} className="absolute inset-0 w-full h-full object-cover mix-blend-screen opacity-90 group-hover:opacity-50 transition-opacity duration-700" alt="Semantic Overlay" />
+                                <div className="absolute top-2 left-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
+                                  <p className="text-[10px] font-mono text-emerald-400">AI Semantic Overlay</p>
+                                </div>
+                                <div className="absolute bottom-2 right-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
+                                  <p className="text-[10px] font-mono text-slate-300">Hover to toggle</p>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-center">
+                                <p className="text-xs text-slate-500">Generating overlay...</p>
                               </div>
                             )}
                           </motion.div>
