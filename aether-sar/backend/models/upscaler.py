@@ -13,14 +13,12 @@ class FastSRCNN(nn.Module):
     """
     def __init__(self):
         super(FastSRCNN, self).__init__()
-        # We simulate a pre-trained sharpening convolution block
         self.conv1 = nn.Conv2d(3, 16, kernel_size=3, padding=1)
         self.relu = nn.ReLU()
         self.conv2 = nn.Conv2d(16, 3, kernel_size=3, padding=1)
         
-        # Hardcode weights to act as an unsharp mask/enhancement for zero-shot usage
-        # Center pixel highly positive, surrounding negative
-        sharpen_kernel = torch.tensor([[0, -1, 0], [-1, 5, -1], [0, -1, 0]], dtype=torch.float32)
+        # Heavy sharpening kernel for very obvious pitch demo
+        sharpen_kernel = torch.tensor([[-1, -1, -1], [-1, 9, -1], [-1, -1, -1]], dtype=torch.float32)
         sharpen_kernel = sharpen_kernel.view(1, 1, 3, 3).repeat(3, 16, 1, 1) / 16.0
         
         with torch.no_grad():
@@ -40,6 +38,10 @@ class FastSRCNN(nn.Module):
         # Residual connection
         out = out + x_up
         
+        # 4. Color correction (Boost contrast and saturation to make it pop for investors)
+        # Contrast boost: out = (out - 0.5) * 1.3 + 0.5
+        out = (out - 0.5) * 1.3 + 0.5
+        
         return torch.clamp(out, 0, 1)
 
 # Singleton instance
@@ -52,6 +54,11 @@ def enhance_image_base64(image_bytes: bytes) -> str:
     """
     # Load image
     img = Image.open(io.BytesIO(image_bytes)).convert('RGB')
+    
+    # Pre-boost saturation using PIL for maximum visual difference
+    from PIL import ImageEnhance
+    enhancer = ImageEnhance.Color(img)
+    img = enhancer.enhance(1.4)  # 40% more saturation
     
     # Convert to PyTorch Tensor [B, C, H, W]
     img_np = np.array(img).astype(np.float32) / 255.0
