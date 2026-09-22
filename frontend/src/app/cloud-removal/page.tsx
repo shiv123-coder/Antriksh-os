@@ -472,9 +472,10 @@ export default function AetherSarPage() {
                         </div>
                         <div className="relative overflow-hidden">
                           <img
-                            src={result.sar_url || "/placeholder.jpg"}
+                            src={result.sar_url || ""}
                             className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
                             alt="SAR"
+                            onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80"; }}
                           />
                         </div>
                       </motion.div>
@@ -492,9 +493,10 @@ export default function AetherSarPage() {
                         </div>
                         <div className="relative overflow-hidden">
                           <img
-                            src={result.optical_url || "/placeholder.jpg"}
+                            src={result.optical_url || ""}
                             className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
                             alt="Optical"
+                            onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80"; }}
                           />
                         </div>
                       </motion.div>
@@ -515,6 +517,7 @@ export default function AetherSarPage() {
                             src={enhancedUrl || result.cloud_free_url}
                             className={`w-full h-48 object-cover transition-all duration-700 ${enhancedUrl ? 'scale-110' : 'group-hover:scale-105'}`}
                             alt="Cloud Free"
+                            onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80"; }}
                           />
                           {!enhancedUrl && (
                             <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 to-transparent flex justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -583,8 +586,8 @@ export default function AetherSarPage() {
                           >
                             {landAnalysis && landAnalysis.segmentation_url ? (
                               <>
-                                <img src={result.optical_url} className="absolute inset-0 w-full h-full object-cover opacity-50 grayscale group-hover:opacity-100 transition-opacity duration-700" alt="Optical Background" />
-                                <img src={landAnalysis.segmentation_url} className="absolute inset-0 w-full h-full object-cover mix-blend-screen opacity-90 group-hover:opacity-50 transition-opacity duration-700" alt="Semantic Overlay" />
+                                <img src={result.optical_url} className="absolute inset-0 w-full h-full object-cover opacity-50 grayscale group-hover:opacity-100 transition-opacity duration-700" alt="Optical Background" onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80"; }} />
+                                <img src={landAnalysis.segmentation_url} className="absolute inset-0 w-full h-full object-cover mix-blend-screen opacity-90 group-hover:opacity-50 transition-opacity duration-700" alt="Semantic Overlay" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                                 <div className="absolute top-2 left-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
                                   <p className="text-[10px] font-mono text-emerald-400">AI Semantic Overlay</p>
                                 </div>
