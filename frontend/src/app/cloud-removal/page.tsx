@@ -555,7 +555,7 @@ export default function AetherSarPage() {
                               {/* Farmland */}
                               <div>
                                 <div className="flex justify-between text-xs font-bold text-emerald-400 mb-2">
-                                  <span>Farmland (Sugarcane/Crops)</span>
+                                  <span>Farmland / Crops</span>
                                   <span className="text-slate-300 font-mono">{landAnalysis.farmland}%</span>
                                 </div>
                                 <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
@@ -565,7 +565,7 @@ export default function AetherSarPage() {
                               {/* Urban */}
                               <div>
                                 <div className="flex justify-between text-xs font-bold text-slate-400 mb-2">
-                                  <span>Barren / Dry Grass / Urban</span>
+                                  <span>Barren / Urban / Dry Grass</span>
                                   <span className="text-slate-300 font-mono">{landAnalysis.urban}%</span>
                                 </div>
                                 <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
@@ -575,7 +575,7 @@ export default function AetherSarPage() {
                               {/* Water */}
                               <div>
                                 <div className="flex justify-between text-xs font-bold text-blue-400 mb-2">
-                                  <span>Water Bodies / Vihirs</span>
+                                  <span>Water Bodies</span>
                                   <span className="text-slate-300 font-mono">{landAnalysis.water}%</span>
                                 </div>
                                 <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
