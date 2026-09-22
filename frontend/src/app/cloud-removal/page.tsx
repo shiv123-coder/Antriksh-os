@@ -50,6 +50,7 @@ export default function AetherSarPage() {
   const [showResults, setShowResults] = useState(false);
   const [landAnalysis, setLandAnalysis] = useState<any>(null);
   const [terrainData, setTerrainData] = useState<any>(null);
+  const [pipelineSpeed, setPipelineSpeed] = useState<number | null>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
   const numLat = parseFloat(lat) || 18.5204;
@@ -101,6 +102,8 @@ export default function AetherSarPage() {
     setTerrainData(null);
     setShowResults(false);
 
+    const startTime = performance.now();
+
     // Trigger fly animation
     setFlyTrigger((prev) => prev + 1);
 
@@ -141,6 +144,7 @@ export default function AetherSarPage() {
         if (terrainRes && terrainRes.ok) {
            setTerrainData(await terrainRes.json());
         }
+        setPipelineSpeed(Math.round(performance.now() - startTime));
         setShowResults(true);
       } else {
         console.warn("Backend error, using mock data");
@@ -339,8 +343,14 @@ export default function AetherSarPage() {
                   <span className="font-mono text-blue-400 text-xs">DualHead-UNet + GAN</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Inference</span>
+                  <span className="text-slate-500">AI Inference</span>
                   <span className="font-mono text-emerald-400">~15ms</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-slate-500">Total Pipeline</span>
+                  <span className="font-mono text-indigo-400">
+                    {pipelineSpeed ? `${pipelineSpeed}ms` : '--'}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-slate-500">Resolution</span>
