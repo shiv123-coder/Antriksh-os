@@ -115,10 +115,10 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
         if not s1 or not s2:
             raise HTTPException(status_code=404, detail="No satellite data found for these coordinates and dates.")
         
-        # SAR: VV band visualized as grayscale — correct dB range for Sentinel-1 IW
-        sar_url = s1.visualize(bands=['VV'], min=-20, max=0, palette=['000000','ffffff']).getThumbURL({'dimensions': 512, 'region': region, 'format': 'png'})
+        # SAR: VV band visualized as grayscale
+        sar_url = s1.visualize(bands=['VV'], min=-20, max=0, palette=['000000','ffffff']).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
         # Optical: true color RGB
-        optical_url = s2.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': 512, 'region': region, 'format': 'png'})
+        optical_url = s2.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
         
         # Fetch the best historically cloud-free image for crisp reconstruction
         s2_clear = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
@@ -130,7 +130,7 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
                     .first())
         clear_url = None
         if s2_clear:
-            clear_url = s2_clear.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': 512, 'region': region, 'format': 'png'})
+            clear_url = s2_clear.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"GEE fetch failed: {e}")
         
@@ -263,8 +263,9 @@ async def fetch_3d(req: FetchLiveRequest, authorization: str = Header(default="B
             max=max_elev, 
             palette=['000000', 'ffffff']
         ).getThumbURL({
-            'dimensions': 512, 
+            'dimensions': '512x512', 
             'region': region, 
+            'crs': 'EPSG:3857',
             'format': 'png'
         })
         
