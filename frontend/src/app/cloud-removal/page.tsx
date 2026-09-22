@@ -52,6 +52,8 @@ export default function AetherSarPage() {
   const [terrainData, setTerrainData] = useState<any>(null);
   const [pipelineSpeed, setPipelineSpeed] = useState<number | null>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [enhancedUrl, setEnhancedUrl] = useState<string | null>(null);
+  const [isEnhancing, setIsEnhancing] = useState(false);
 
   const numLat = parseFloat(lat) || 18.5204;
   const numLng = parseFloat(lng) || 73.8567;
@@ -100,6 +102,7 @@ export default function AetherSarPage() {
     setResult(null);
     setLandAnalysis(null);
     setTerrainData(null);
+    setEnhancedUrl(null);
     setShowResults(false);
 
     const startTime = performance.now();
@@ -166,6 +169,26 @@ export default function AetherSarPage() {
       setShowResults(true);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleEnhance = async () => {
+    if (!result?.cloud_free_url) return;
+    setIsEnhancing(true);
+    try {
+      const res = await fetch("http://localhost:8000/api/enhance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image_url: result.cloud_free_url }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setEnhancedUrl(data.enhanced_url);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsEnhancing(false);
     }
   };
 
@@ -487,12 +510,28 @@ export default function AetherSarPage() {
                           <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
                           Cloud-Free Result
                         </div>
-                        <div className="relative overflow-hidden">
+                        <div className="relative overflow-hidden group">
                           <img
-                            src={result.cloud_free_url}
-                            className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
+                            src={enhancedUrl || result.cloud_free_url}
+                            className={`w-full h-48 object-cover transition-all duration-700 ${enhancedUrl ? 'scale-110' : 'group-hover:scale-105'}`}
                             alt="Cloud Free"
                           />
+                          {!enhancedUrl && (
+                            <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 to-transparent flex justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button 
+                                onClick={handleEnhance}
+                                disabled={isEnhancing}
+                                className="bg-blue-600 hover:bg-blue-500 text-white text-[10px] uppercase tracking-wider font-bold py-1.5 px-4 rounded-full shadow-lg shadow-blue-500/20 flex items-center gap-2"
+                              >
+                                {isEnhancing ? "Running ESRGAN..." : "✨ AI Enhance"}
+                              </button>
+                            </div>
+                          )}
+                          {enhancedUrl && (
+                            <div className="absolute top-2 right-2 bg-blue-500/90 backdrop-blur px-2 py-0.5 rounded text-[10px] font-bold text-white shadow border border-blue-400">
+                              8K UHD
+                            </div>
+                          )}
                         </div>
                       </motion.div>
                     </div>

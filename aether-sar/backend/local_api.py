@@ -58,6 +58,26 @@ class FetchLiveRequest(BaseModel):
     date_start: str
     date_end: str
 
+class EnhanceRequest(BaseModel):
+    image_url: str
+
+@app.post("/api/enhance")
+async def enhance_endpoint(req: EnhanceRequest, authorization: str = Header(default="Bearer mock")):
+    try:
+        import httpx
+        from models.upscaler import enhance_image_base64
+        
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(req.image_url)
+            resp.raise_for_status()
+            image_bytes = resp.content
+            
+        enhanced_b64 = enhance_image_base64(image_bytes)
+        return {"enhanced_url": enhanced_b64}
+    except Exception as e:
+        logging.error(f"Enhancement failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.post("/api/predict")
 async def predict(req: PredictRequest, authorization: str = Header(default="Bearer mock")):
     try:
