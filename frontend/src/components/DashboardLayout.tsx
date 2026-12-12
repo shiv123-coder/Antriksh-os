@@ -1,156 +1,272 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
-import { useAuth } from '@/context/AuthContext';
-import { auth } from '@/lib/firebase';
-import { 
-  LayoutDashboard, Map, Satellite, LineChart, Brain, 
-  Bell, Database, FileText, Settings, User, LogOut, 
-  Menu, ShieldAlert 
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { auth } from "@/lib/firebase";
+import {
+  LayoutDashboard,
+  Satellite,
+  Settings,
+  User,
+  LogOut,
+  PanelLeft,
+  Menu,
+  X,
+} from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
-  { id: 'surya-shield', label: 'Space Defense', icon: ShieldAlert, href: '/space-defense' },
-  { id: 'geo-graph', label: 'Routing Map', icon: Map, href: '/routing-map' },
-  { id: 'aether-sar', label: 'Cloud Removal', icon: Satellite, href: '/cloud-removal' },
-  { id: 'spectra-flow', label: 'Crop Analysis', icon: Brain, href: '/crop-analysis' },
+  { id: "dashboard", label: "Overview", icon: LayoutDashboard, href: "/dashboard" },
+  { id: "aether-sar", label: "Cloud removal", icon: Satellite, href: "/cloud-removal" },
 ];
+
+const ROLE_LABELS: Record<string, string> = {
+  COMMANDER: "HQ commander",
+  ANALYST: "EO analyst",
+};
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const { user, role, loading } = useAuth();
 
   useEffect(() => {
+    const savedContrast = localStorage.getItem("antariksh_high_contrast");
+    if (savedContrast === "true") {
+      document.documentElement.dataset.contrast = "high";
+    } else {
+      delete document.documentElement.dataset.contrast;
+    }
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     if (!loading && !user) {
-      router.push('/');
+      router.push("/");
     }
   }, [user, loading, router]);
 
   if (loading || !user || !role) {
-    return <div className="min-h-screen bg-[#0B1120] flex items-center justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
+    return (
+      <div className="min-h-screen bg-[#f5f7fa] flex items-center justify-center">
+        <div className="w-6 h-6 rounded-full border-2 border-[#111827]/15 border-t-[#0066cc] animate-spin" />
+      </div>
+    );
   }
 
   const handleLogout = async () => {
     try {
       await auth.signOut();
-      router.push('/');
+      router.push("/");
     } catch (err) {
-      console.error("Failed to log out", err);
+      console.error("Failed to sign out", err);
     }
   };
 
-  return (
-    <div className="flex h-screen bg-[#0B1120] text-slate-300 font-sans overflow-hidden selection:bg-indigo-500/30">
-      
-      <motion.aside 
-        initial={{ width: 260 }}
-        animate={{ width: isSidebarOpen ? 260 : 80 }}
-        className="flex flex-col h-full bg-[#0F172A]/90 border-r border-slate-800/60 backdrop-blur-xl z-50 shrink-0 relative"
-      >
-        <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800/60">
-          <Link href="/dashboard" className="flex items-center gap-3 overflow-hidden">
-            <div className="w-8 h-8 rounded bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(99,102,241,0.4)] relative overflow-hidden">
-              <Image src="/logo.png" alt="Logo" fill style={{ objectFit: 'cover' }} />
-            </div>
-            <AnimatePresence>
-              {isSidebarOpen && (
-                <motion.span 
-                  initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
-                  className="font-bold text-white tracking-wide whitespace-nowrap"
-                >
-                  ANTARIKSH-OS
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </Link>
-          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-800 transition-colors shrink-0">
-            <Menu className="w-5 h-5" />
-          </button>
-        </div>
+  const visibleNav = NAV_ITEMS;
 
-        <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1 scrollbar-thin scrollbar-thumb-slate-800">
-          {NAV_ITEMS.map((item) => {
+  const activeTitle =
+    NAV_ITEMS.find((i) => i.href === pathname)?.label ||
+    (pathname === "/profile"
+      ? "Operator profile"
+      : pathname === "/settings"
+      ? "Settings"
+      : "Overview");
+
+  const operatorName =
+    user.displayName || (role === "COMMANDER" ? "Mission Control" : ROLE_LABELS[role] || "Operator");
+
+  const navContent = (collapsed: boolean) => (
+    <>
+      <div className="flex-1 overflow-y-auto px-3 py-4">
+        {!collapsed && (
+          <p className="px-3 pb-2 text-[12px] font-medium text-[#6b7487]">Modules</p>
+        )}
+        <nav className="space-y-1" aria-label="Primary">
+          {visibleNav.map((item) => {
             const isActive = pathname === item.href;
-            if (role === 'RESPONDER' && !['/routing-map', '/dashboard'].includes(item.href)) return null;
-            if (role === 'AGRONOMIST' && !['/crop-analysis', '/dashboard'].includes(item.href)) return null;
-
+            const Icon = item.icon;
             return (
-              <Link key={item.id} href={item.href} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all group ${isActive ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'hover:bg-slate-800/50 hover:text-slate-200 border border-transparent'}`}>
-                <item.icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-indigo-400' : 'text-slate-500 group-hover:text-slate-300'}`} />
-                <AnimatePresence>
-                  {isSidebarOpen && (
-                    <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="font-medium whitespace-nowrap text-sm">
-                      {item.label}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-                {isActive && isSidebarOpen && (
-                  <motion.div layoutId="activeNav" className="absolute left-0 w-1 h-8 bg-indigo-500 rounded-r-md" />
+              <Link
+                key={item.id}
+                href={item.href}
+                title={collapsed ? item.label : undefined}
+                className={`relative flex items-center gap-2.5 h-9 px-3 rounded-lg text-[14px] transition-colors ${
+                  isActive
+                    ? "bg-[#eceff4] text-[#111827] font-medium"
+                    : "text-[#4b5565] hover:bg-[#f5f7fa] hover:text-[#111827]"
+                }`}
+              >
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[#0066cc]"
+                  />
                 )}
+                <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                  <Icon
+                    className={`w-4 h-4 ${isActive ? "text-[#0066cc]" : "text-[#6b7487]"}`}
+                    strokeWidth={1.5}
+                  />
+                </span>
+                {!collapsed && <span className="truncate">{item.label}</span>}
               </Link>
             );
           })}
-        </div>
+        </nav>
+      </div>
 
-        <div className="p-3 border-t border-slate-800/60 space-y-1 overflow-hidden">
-          <Link href="#" className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-slate-800/50 hover:text-slate-200 transition-all group">
-            <Settings className="w-5 h-5 shrink-0 text-slate-500 group-hover:text-slate-300" />
-            <AnimatePresence>
-              {isSidebarOpen && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="font-medium text-sm whitespace-nowrap">Settings</motion.span>}
-            </AnimatePresence>
+      <div className="p-3 border-t border-[var(--hairline)] space-y-1">
+        <Link
+          href="/settings"
+          title={collapsed ? "Settings" : undefined}
+          className={`flex items-center gap-2.5 h-9 px-3 rounded-lg text-[14px] transition-colors ${
+            pathname === "/settings"
+              ? "bg-[#eceff4] text-[#111827] font-medium"
+              : "text-[#4b5565] hover:bg-[#f5f7fa] hover:text-[#111827]"
+          }`}
+        >
+          <span className="w-4 h-4 flex items-center justify-center shrink-0">
+            <Settings
+              className={`w-4 h-4 ${pathname === "/settings" ? "text-[#0066cc]" : "text-[#6b7487]"}`}
+              strokeWidth={1.5}
+            />
+          </span>
+          {!collapsed && <span>Settings</span>}
+        </Link>
+
+        <Link
+          href="/profile"
+          title={collapsed ? "Profile" : undefined}
+          className={`flex items-center gap-2.5 h-9 px-3 rounded-lg text-[14px] transition-colors ${
+            pathname === "/profile"
+              ? "bg-[#eceff4] text-[#111827] font-medium"
+              : "text-[#4b5565] hover:bg-[#f5f7fa] hover:text-[#111827]"
+          }`}
+        >
+          <span className="w-4 h-4 flex items-center justify-center shrink-0">
+            <User
+              className={`w-4 h-4 ${pathname === "/profile" ? "text-[#0066cc]" : "text-[#6b7487]"}`}
+              strokeWidth={1.5}
+            />
+          </span>
+          {!collapsed && <span>Profile</span>}
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          title={collapsed ? "Sign out" : undefined}
+          className="w-full flex items-center gap-2.5 h-9 px-3 rounded-lg text-[14px] text-[#4b5565] hover:bg-red-50 hover:text-[#dc2626] transition-colors"
+        >
+          <span className="w-4 h-4 flex items-center justify-center shrink-0">
+            <LogOut className="w-4 h-4" strokeWidth={1.5} />
+          </span>
+          {!collapsed && <span>Sign out</span>}
+        </button>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="flex h-screen bg-[#f5f7fa] text-[#111827] overflow-hidden selection:bg-[#0066cc]/15 selection:text-[#0052a3]">
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden lg:flex flex-col h-full bg-[#ffffff] border-r border-[var(--hairline)] shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isCollapsed ? "w-16" : "w-60"
+        }`}
+      >
+        <div className="h-14 flex items-center justify-between px-4 border-b border-[var(--hairline)] shrink-0">
+          <Link href="/dashboard" className="flex items-center overflow-hidden">
+            <BrandMark compact={isCollapsed} />
           </Link>
-          <Link href="#" className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-slate-800/50 hover:text-slate-200 transition-all group">
-            <User className="w-5 h-5 shrink-0 text-slate-500 group-hover:text-slate-300" />
-            <AnimatePresence>
-              {isSidebarOpen && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="font-medium text-sm whitespace-nowrap">Profile</motion.span>}
-            </AnimatePresence>
-          </Link>
-          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition-all group">
-            <LogOut className="w-5 h-5 shrink-0 group-hover:text-red-400" />
-            <AnimatePresence>
-              {isSidebarOpen && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="font-medium text-sm whitespace-nowrap">Logout</motion.span>}
-            </AnimatePresence>
+          <button
+            type="button"
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="p-1.5 rounded-md text-[#6b7487] hover:text-[#111827] hover:bg-[#f5f7fa] transition-colors"
+          >
+            <PanelLeft className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
-      </motion.aside>
+        {navContent(isCollapsed)}
+      </aside>
 
-      <div className="flex-1 flex flex-col h-full min-w-0 bg-[#0B1120] relative">
-        <div className="absolute top-[-20%] left-[-10%] w-[800px] h-[800px] bg-indigo-600/5 blur-[150px] rounded-full pointer-events-none" />
-        <div className="absolute bottom-[-20%] right-[-10%] w-[600px] h-[600px] bg-blue-600/5 blur-[120px] rounded-full pointer-events-none" />
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#111827]/25"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#ffffff] border-r border-[var(--hairline)] flex flex-col shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
+            <div className="h-14 flex items-center justify-between px-4 border-b border-[var(--hairline)]">
+              <Link href="/dashboard">
+                <BrandMark />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close navigation"
+                className="p-1.5 rounded-md text-[#6b7487] hover:text-[#111827]"
+              >
+                <X className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+            </div>
+            {navContent(false)}
+          </aside>
+        </div>
+      )}
 
-        <header className="h-16 flex items-center justify-between px-6 border-b border-slate-800/60 bg-[#0F172A]/50 backdrop-blur-md z-40 shrink-0">
-          <div className="flex items-center gap-4">
-             <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-                <div className="w-1.5 h-6 bg-indigo-500 rounded-full" />
-                {NAV_ITEMS.find(i => i.href === pathname)?.label || "Dashboard"}
-             </h2>
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col h-full min-w-0">
+        <header className="h-14 flex items-center justify-between px-4 sm:px-6 bg-[#ffffff]/90 backdrop-blur-md border-b border-[var(--hairline)] shrink-0 z-30">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+              className="lg:hidden p-1.5 rounded-md text-[#4b5565] hover:text-[#111827] hover:bg-[#f5f7fa] transition-colors"
+            >
+              <Menu className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+            <h1 className="text-[15px] font-medium text-[#111827]">{activeTitle}</h1>
           </div>
+
           <div className="flex items-center gap-4">
-            <div className="hidden md:flex items-center gap-2 bg-slate-800/50 border border-slate-700/50 px-3 py-1.5 rounded-lg">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-medium text-slate-300">System Online</span>
+            <div className="hidden sm:flex items-center gap-2 text-[12px] text-[#4b5565]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" />
+              <span>Edge runtime ready</span>
             </div>
-            <div className="flex items-center gap-3 pl-4 border-l border-slate-700/50">
+
+            <Link
+              href="/profile"
+              className="flex items-center gap-2.5 pl-4 border-l border-[var(--hairline)] group"
+            >
               <div className="text-right hidden sm:block">
-                <p className="text-sm font-bold text-white">{role === 'COMMANDER' ? 'Admin User' : role === 'RESPONDER' ? 'Field Officer' : 'Agronomist'}</p>
-                <p className="text-xs text-indigo-400">{role}</p>
+                <p className="text-[13px] font-medium text-[#111827] leading-tight group-hover:text-[#0066cc] transition-colors">
+                  {operatorName}
+                </p>
+                <p className="text-[12px] font-mono text-[#6b7487] leading-tight">
+                  {ROLE_LABELS[role] || role}
+                </p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-slate-700 border-2 border-indigo-500 overflow-hidden flex items-center justify-center shadow-[0_0_10px_rgba(99,102,241,0.3)]">
-                <User className="w-5 h-5 text-slate-300" />
+              <div className="w-8 h-8 rounded-full bg-[#eceff4] border border-[var(--hairline-strong)] flex items-center justify-center text-[#4b5565] group-hover:border-[#0066cc]/40 transition-colors">
+                <User className="w-4 h-4" strokeWidth={1.5} />
               </div>
-            </div>
+            </Link>
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto relative z-10 p-6 scrollbar-thin scrollbar-thumb-slate-800">
-          {children}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="max-w-[1440px] mx-auto">{children}</div>
         </main>
       </div>
     </div>

@@ -1,19 +1,32 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { CloudRain, Upload, MapPin, Activity, Crosshair, Layers, Eye } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import {
+  CloudRain,
+  Link2,
+  MapPin,
+  Activity,
+  Crosshair,
+  Layers,
+  Eye,
+  Maximize2,
+  SlidersHorizontal,
+} from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
+import {
+  OFFLINE_SAR_PREVIEW,
+  OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+  OFFLINE_CLOUD_FREE_PREVIEW,
+} from "@/lib/offlinePreviews";
 
-// Dynamically import the map component (Leaflet requires window/document)
 const AetherMap = dynamic(() => import("@/components/AetherMap"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-full flex items-center justify-center bg-[#050914] rounded-xl">
+    <div className="w-full h-full flex items-center justify-center bg-[#f5f7fa] rounded-xl">
       <div className="text-center">
-        <div className="w-12 h-12 rounded-full border-4 border-blue-500/30 border-t-blue-500 animate-spin mx-auto mb-3" />
-        <p className="text-slate-500 text-sm">Loading Satellite Map...</p>
+        <div className="w-6 h-6 rounded-full border-2 border-[#111827]/15 border-t-[#0066cc] animate-spin mx-auto mb-2" />
+        <p className="text-[#4b5565] text-[13px]">Loading map</p>
       </div>
     </div>
   ),
@@ -22,38 +35,67 @@ const AetherMap = dynamic(() => import("@/components/AetherMap"), {
 const Terrain3D = dynamic(() => import("@/components/Terrain3D"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-full flex items-center justify-center bg-[#050914]">
+    <div className="w-full h-full flex items-center justify-center bg-[#f5f7fa]">
       <div className="text-center">
-        <div className="w-8 h-8 rounded-full border-4 border-indigo-500/30 border-t-indigo-500 animate-spin mx-auto mb-3" />
-        <p className="text-slate-500 text-xs">Loading 3D Terrain Engine...</p>
+        <div className="w-6 h-6 rounded-full border-2 border-[#111827]/15 border-t-[#0066cc] animate-spin mx-auto mb-2" />
+        <p className="text-[#4b5565] text-[12px]">Loading 3D elevation</p>
       </div>
     </div>
   ),
 });
 
+interface CloudRemovalResult {
+  sar_url?: string;
+  optical_url?: string;
+  cloud_free_url: string;
+  uncertainty_url?: string;
+  mode?: string;
+}
+
+interface LandAnalysis {
+  farmland: number;
+  urban: number;
+  water: number;
+  vegetation: number;
+  segmentation_url?: string | null;
+}
+
+interface TerrainData {
+  heightmap_url: string;
+  min_elev: number;
+  max_elev: number;
+}
+
 export default function AetherSarPage() {
-  // Auto-compute real-time date range: always last 14 days
   const today = new Date();
   const prior14 = new Date(today);
   prior14.setDate(today.getDate() - 14);
   const fmt = (d: Date) => d.toISOString().split("T")[0];
 
-  const [activeTab, setActiveTab] = useState("live");
+  const apiUrl = process.env.NEXT_PUBLIC_AETHER_API_URL || "http://localhost:8000";
+
+  const [activeTab, setActiveTab] = useState<"live" | "pair">("live");
   const [lat, setLat] = useState("18.5204");
   const [lng, setLng] = useState("73.8567");
   const [dateStart, setDateStart] = useState(fmt(prior14));
   const [dateEnd, setDateEnd] = useState(fmt(today));
+  const [sarPairUrl, setSarPairUrl] = useState("");
+  const [opticalPairUrl, setOpticalPairUrl] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<CloudRemovalResult | null>(null);
+  const [isOfflineMock, setIsOfflineMock] = useState(false);
   const [flyTrigger, setFlyTrigger] = useState(0);
   const [showOverlay, setShowOverlay] = useState(true);
   const [showResults, setShowResults] = useState(false);
-  const [landAnalysis, setLandAnalysis] = useState<any>(null);
-  const [terrainData, setTerrainData] = useState<any>(null);
+  const [landAnalysis, setLandAnalysis] = useState<LandAnalysis | null>(null);
+  const [terrainData, setTerrainData] = useState<TerrainData | null>(null);
   const [pipelineSpeed, setPipelineSpeed] = useState<number | null>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [gpsNote, setGpsNote] = useState("");
   const [enhancedUrl, setEnhancedUrl] = useState<string | null>(null);
   const [isEnhancing, setIsEnhancing] = useState(false);
+  const [compareView, setCompareView] = useState(false);
+  const [comparePos, setComparePos] = useState(55);
 
   const numLat = parseFloat(lat) || 18.5204;
   const numLng = parseFloat(lng) || 73.8567;
@@ -65,33 +107,30 @@ export default function AetherSarPage() {
 
   const getLiveLocation = () => {
     if (!("geolocation" in navigator)) {
-      alert("Geolocation is not supported by this browser.");
+      setGpsStatus("error");
+      setGpsNote("Geolocation unavailable in this browser");
       return;
     }
     setGpsStatus("loading");
+    setGpsNote("");
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        const newLat = position.coords.latitude.toFixed(4);
-        const newLng = position.coords.longitude.toFixed(4);
-        setLat(newLat);
-        setLng(newLng);
+        setLat(position.coords.latitude.toFixed(4));
+        setLng(position.coords.longitude.toFixed(4));
         setGpsStatus("done");
         setFlyTrigger((prev) => prev + 1);
         setTimeout(() => setGpsStatus("idle"), 3000);
       },
       (err) => {
         setGpsStatus("error");
-        if (err.code === 1) {
-          alert(
-            "Location blocked by browser.\n\n" +
-            "Fix in Chrome: Click the lock icon in the address bar → Site Settings → Location → Allow."
-          );
-        } else if (err.code === 2) {
-          alert("Could not determine location. Make sure GPS / Wi-Fi is enabled.");
-        } else {
-          alert("Location request timed out. Please try again.");
-        }
-        setTimeout(() => setGpsStatus("idle"), 3000);
+        setGpsNote(
+          err.code === 1
+            ? "Location permission denied"
+            : err.code === 2
+            ? "Position unavailable"
+            : "Location request timed out"
+        );
+        setTimeout(() => setGpsStatus("idle"), 4000);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -104,15 +143,12 @@ export default function AetherSarPage() {
     setTerrainData(null);
     setEnhancedUrl(null);
     setShowResults(false);
+    setIsOfflineMock(false);
 
     const startTime = performance.now();
-
-    // Trigger fly animation
     setFlyTrigger((prev) => prev + 1);
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_AETHER_API_URL || "http://localhost:8000";
-      
       const payload = {
         lat: parseFloat(lat),
         lng: parseFloat(lng),
@@ -135,37 +171,73 @@ export default function AetherSarPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-        }).catch(() => null)
+        }).catch(() => null),
       ]);
-      
+
       const data = await res.json();
       if (res.ok) {
         setResult(data);
-        if (landRes && landRes.ok) {
-           setLandAnalysis(await landRes.json());
-        }
-        if (terrainRes && terrainRes.ok) {
-           setTerrainData(await terrainRes.json());
-        }
+        if (landRes && landRes.ok) setLandAnalysis(await landRes.json());
+        if (terrainRes && terrainRes.ok) setTerrainData(await terrainRes.json());
         setPipelineSpeed(Math.round(performance.now() - startTime));
         setShowResults(true);
       } else {
-        console.warn("Backend error, using mock data");
-        setResult({
-          sar_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80",
-          optical_url: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80",
-          cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80",
-        });
-        setShowResults(true);
+        throw new Error(data.detail || "Backend error");
       }
-    } catch (err) {
-      console.warn("Backend unreachable, using offline mock data");
-      await new Promise((r) => setTimeout(r, 1500));
+    } catch {
+      await new Promise((r) => setTimeout(r, 600));
+      setIsOfflineMock(true);
       setResult({
-        sar_url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80",
-        optical_url: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80",
-        cloud_free_url: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80",
+        sar_url: OFFLINE_SAR_PREVIEW,
+        optical_url: OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+        cloud_free_url: OFFLINE_CLOUD_FREE_PREVIEW,
+        mode: "Offline preview",
       });
+      setPipelineSpeed(Math.round(performance.now() - startTime));
+      setShowResults(true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePairPredict = async () => {
+    if (!sarPairUrl || !opticalPairUrl) return;
+    setIsLoading(true);
+    setResult(null);
+    setLandAnalysis(null);
+    setTerrainData(null);
+    setEnhancedUrl(null);
+    setShowResults(false);
+    setIsOfflineMock(false);
+
+    const startTime = performance.now();
+
+    try {
+      const res = await fetch(`${apiUrl}/api/predict`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sar_url: sarPairUrl, optical_url: opticalPairUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Inference failed");
+      setResult({
+        sar_url: sarPairUrl,
+        optical_url: opticalPairUrl,
+        cloud_free_url: data.cloud_free_url,
+        uncertainty_url: data.uncertainty_url,
+        mode: data.mode,
+      });
+      setPipelineSpeed(Math.round(performance.now() - startTime));
+      setShowResults(true);
+    } catch {
+      setIsOfflineMock(true);
+      setResult({
+        sar_url: sarPairUrl || OFFLINE_SAR_PREVIEW,
+        optical_url: opticalPairUrl || OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+        cloud_free_url: OFFLINE_CLOUD_FREE_PREVIEW,
+        mode: "Offline preview",
+      });
+      setPipelineSpeed(Math.round(performance.now() - startTime));
       setShowResults(true);
     } finally {
       setIsLoading(false);
@@ -176,7 +248,7 @@ export default function AetherSarPage() {
     if (!result?.cloud_free_url) return;
     setIsEnhancing(true);
     try {
-      const res = await fetch("http://localhost:8000/api/enhance", {
+      const res = await fetch(`${apiUrl}/api/enhance`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image_url: result.cloud_free_url }),
@@ -192,234 +264,244 @@ export default function AetherSarPage() {
     }
   };
 
+  const primaryCloudFree = enhancedUrl || result?.cloud_free_url || OFFLINE_CLOUD_FREE_PREVIEW;
+
   return (
     <DashboardLayout>
-      <div className="w-full h-full text-slate-50 font-sans selection:bg-blue-500/30 flex flex-col gap-6">
-        
-        {/* Top: Map + Controls */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1 min-h-0">
-          
-          {/* Left Sidebar Controls */}
-          <div className="space-y-4 lg:col-span-1">
-            
-            {/* Tab Switcher */}
-            <div className="p-5 rounded-2xl border border-slate-800 bg-[#0F172A]/80 backdrop-blur-sm">
-              <div className="flex bg-slate-800/50 p-1 rounded-xl mb-5">
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-[28px] font-medium tracking-[-0.02em] text-[#111827]">
+              Cloud removal
+            </h2>
+            <p className="text-[14px] text-[#4b5565] mt-1">
+              Radar-guided optical reconstruction via Sentinel-1 VV and Sentinel-2 RGB
+            </p>
+          </div>
+          {result?.mode && (
+            <span className="text-[12px] font-mono text-[#6b7487]">
+              {isOfflineMock ? "Backend offline — local preview" : result.mode}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Controls Column */}
+          <div className="lg:col-span-4 space-y-4">
+            <section className="p-5 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-5">
+              <div className="grid grid-cols-2 gap-1 bg-[#f5f7fa] p-1 rounded-xl border border-[var(--hairline)]">
                 <button
+                  type="button"
                   onClick={() => setActiveTab("live")}
-                  className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
+                  className={`flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] transition-colors ${
                     activeTab === "live"
-                      ? "bg-blue-500 text-white shadow-lg shadow-blue-500/30"
-                      : "text-slate-400 hover:text-slate-200"
+                      ? "bg-[#ffffff] text-[#111827] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                      : "text-[#4b5565] hover:text-[#111827]"
                   }`}
                 >
-                  <MapPin className="w-4 h-4 inline-block mr-1.5" />
-                  Live GPS
+                  <MapPin className="w-4 h-4" strokeWidth={1.5} />
+                  Live region
                 </button>
                 <button
-                  onClick={() => setActiveTab("manual")}
-                  className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
-                    activeTab === "manual"
-                      ? "bg-blue-500 text-white shadow-lg shadow-blue-500/30"
-                      : "text-slate-400 hover:text-slate-200"
+                  type="button"
+                  onClick={() => setActiveTab("pair")}
+                  className={`flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] transition-colors ${
+                    activeTab === "pair"
+                      ? "bg-[#ffffff] text-[#111827] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                      : "text-[#4b5565] hover:text-[#111827]"
                   }`}
                 >
-                  <Upload className="w-4 h-4 inline-block mr-1.5" />
-                  Upload
+                  <Link2 className="w-4 h-4" strokeWidth={1.5} />
+                  Image pair
                 </button>
               </div>
 
               {activeTab === "live" ? (
                 <div className="space-y-4">
-                  {/* Coordinates */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                        Coordinates
-                      </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[13px] font-medium text-[#111827]">Coordinates</span>
                       <button
+                        type="button"
                         onClick={getLiveLocation}
                         disabled={gpsStatus === "loading"}
-                        className="text-xs flex items-center gap-1 transition-colors disabled:opacity-60"
+                        className="text-[12px] text-[#0066cc] hover:text-[#0052a3] inline-flex items-center gap-1 transition-colors disabled:opacity-50"
                       >
-                        {gpsStatus === "loading" ? (
-                          <>
-                            <div className="w-3 h-3 border border-blue-400 border-t-transparent rounded-full animate-spin" />
-                            <span className="text-blue-400">Locating...</span>
-                          </>
-                        ) : gpsStatus === "done" ? (
-                          <>
-                            <Crosshair className="w-3 h-3 text-emerald-400" />
-                            <span className="text-emerald-400">GPS Fixed!</span>
-                          </>
-                        ) : gpsStatus === "error" ? (
-                          <>
-                            <Crosshair className="w-3 h-3 text-red-400" />
-                            <span className="text-red-400">Blocked — allow location</span>
-                          </>
-                        ) : (
-                          <>
-                            <Crosshair className="w-3 h-3 text-blue-400 hover:animate-pulse" />
-                            <span className="text-blue-400 hover:text-blue-300">Use Live GPS</span>
-                          </>
-                        )}
+                        <Crosshair className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        {gpsStatus === "loading"
+                          ? "Locating..."
+                          : gpsStatus === "done"
+                          ? "Location updated"
+                          : "Use device GPS"}
                       </button>
                     </div>
+                    {gpsNote && <p className="text-[12px] text-[#dc2626] mb-1.5">{gpsNote}</p>}
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[10px] text-slate-500 mb-1 block">Latitude</label>
+                        <label htmlFor="sar-lat" className="text-[12px] text-[#6b7487] mb-1 block">
+                          Latitude
+                        </label>
                         <input
+                          id="sar-lat"
                           type="text"
                           value={lat}
                           onChange={(e) => setLat(e.target.value)}
-                          placeholder="18.5204"
-                          className="w-full bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 transition-all"
+                          className="w-full h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] text-slate-500 mb-1 block">Longitude</label>
+                        <label htmlFor="sar-lng" className="text-[12px] text-[#6b7487] mb-1 block">
+                          Longitude
+                        </label>
                         <input
+                          id="sar-lng"
                           type="text"
                           value={lng}
                           onChange={(e) => setLng(e.target.value)}
-                          placeholder="73.8567"
-                          className="w-full bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 transition-all"
+                          className="w-full h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* Date Range */}
                   <div>
-                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">
-                      Time Window
-                    </label>
+                    <span className="text-[13px] font-medium text-[#111827] mb-1.5 block">
+                      Acquisition window
+                    </span>
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="date"
                         value={dateStart}
                         onChange={(e) => setDateStart(e.target.value)}
-                        className="bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]"
+                        aria-label="Start date"
+                        className="h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-2.5 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
                       />
                       <input
                         type="date"
                         value={dateEnd}
                         onChange={(e) => setDateEnd(e.target.value)}
-                        className="bg-[#050914] border border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors [color-scheme:dark]"
+                        aria-label="End date"
+                        className="h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-2.5 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
                       />
                     </div>
                   </div>
 
-                  {/* Go to Location Button */}
-                  <button
-                    onClick={() => setFlyTrigger((prev) => prev + 1)}
-                    className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium py-2.5 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
-                  >
-                    <MapPin className="w-4 h-4" />
-                    Go to Location
-                  </button>
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setFlyTrigger((prev) => prev + 1)}
+                      className="w-full h-9 rounded-lg bg-[#f5f7fa] hover:bg-[#eceff4] border border-[var(--hairline-strong)] text-[13px] font-medium text-[#111827] transition-colors inline-flex items-center justify-center gap-2"
+                    >
+                      <MapPin className="w-4 h-4 text-[#4b5565]" strokeWidth={1.5} />
+                      Center map on coordinates
+                    </button>
 
-                  {/* Fetch Button */}
-                  <button
-                    onClick={handleFetch}
-                    disabled={isLoading}
-                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:from-blue-800 disabled:to-indigo-800 disabled:opacity-50 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 hover:shadow-blue-500/40 active:scale-[0.98] text-sm"
-                  >
-                    {isLoading ? (
-                      <span className="flex items-center justify-center gap-2">
-                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        Processing...
-                      </span>
-                    ) : (
-                      <span className="flex items-center justify-center gap-2">
-                        <CloudRain className="w-4 h-4" />
-                        Fetch & Remove Clouds
-                      </span>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleFetch}
+                      disabled={isLoading}
+                      className="w-full h-10 rounded-lg bg-[#0066cc] hover:bg-[#0052a3] text-white text-[13px] font-medium transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                    >
+                      <CloudRain className="w-4 h-4" strokeWidth={1.5} />
+                      {isLoading ? "Processing scene..." : "Fetch and remove clouds"}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="border-2 border-dashed border-slate-700 rounded-xl p-8 text-center hover:border-blue-500 hover:bg-blue-500/5 transition-all cursor-pointer">
-                    <Upload className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-                    <p className="text-sm font-medium">Upload SAR & Optical</p>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Drag and drop or click
-                    </p>
+                  <div>
+                    <label htmlFor="pair-sar" className="text-[13px] font-medium text-[#111827] mb-1 block">
+                      SAR image URL
+                    </label>
+                    <input
+                      id="pair-sar"
+                      type="url"
+                      value={sarPairUrl}
+                      onChange={(e) => setSarPairUrl(e.target.value)}
+                      placeholder="https://.../sar_vv.png"
+                      className="w-full h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
+                    />
                   </div>
-                  <button className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 text-sm">
-                    Run Inference
+                  <div>
+                    <label htmlFor="pair-opt" className="text-[13px] font-medium text-[#111827] mb-1 block">
+                      Cloudy optical URL
+                    </label>
+                    <input
+                      id="pair-opt"
+                      type="url"
+                      value={opticalPairUrl}
+                      onChange={(e) => setOpticalPairUrl(e.target.value)}
+                      placeholder="https://.../optical_rgb.png"
+                      className="w-full h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePairPredict}
+                    disabled={isLoading || !sarPairUrl || !opticalPairUrl}
+                    className="w-full h-10 rounded-lg bg-[#0066cc] hover:bg-[#0052a3] text-white text-[13px] font-medium transition-colors disabled:opacity-50"
+                  >
+                    {isLoading ? "Running inference..." : "Run pair inference"}
                   </button>
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* System Telemetry */}
-            <div className="p-5 rounded-2xl border border-slate-800 bg-[#0F172A]/80 backdrop-blur-sm">
-              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-4">
-                <Activity className="w-4 h-4" />
-                System Telemetry
-              </h3>
-              <div className="space-y-3">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Model</span>
-                  <span className="font-mono text-blue-400 text-xs">DualHead-UNet + GAN</span>
+            <section className="p-5 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-3">
+              <div className="flex items-center gap-2 text-[14px] font-medium text-[#111827]">
+                <Activity className="w-4 h-4 text-[#0066cc]" strokeWidth={1.5} />
+                Telemetry
+              </div>
+              <div className="space-y-2.5 text-[13px]">
+                <div className="flex justify-between">
+                  <span className="text-[#4b5565]">Architecture</span>
+                  <span className="font-mono text-[#111827]">DualHead-UNet</span>
                 </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">AI Inference</span>
-                  <span className="font-mono text-emerald-400">~15ms</span>
-                </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Total Pipeline</span>
-                  <span className="font-mono text-indigo-400">
-                    {pipelineSpeed ? `${pipelineSpeed}ms` : '--'}
+                <div className="flex justify-between">
+                  <span className="text-[#4b5565]">Round-trip</span>
+                  <span className="font-mono tabular-nums text-[#111827]">
+                    {pipelineSpeed !== null ? `${pipelineSpeed} ms` : "Idle"}
                   </span>
                 </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Resolution</span>
-                  <span className="font-mono text-emerald-400">10m/pixel</span>
+                <div className="flex justify-between">
+                  <span className="text-[#4b5565]">Ground sampling</span>
+                  <span className="font-mono tabular-nums text-[#111827]">10 m / px</span>
                 </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Data Source</span>
-                  <span className="font-mono text-slate-300">Sentinel-1/2</span>
+                <div className="flex justify-between">
+                  <span className="text-[#4b5565]">Sensors</span>
+                  <span className="font-mono text-[#111827]">Sentinel-1 / 2</span>
                 </div>
               </div>
-            </div>
+            </section>
 
-            {/* Map Layer Toggle (when result exists) */}
             {result && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="p-5 rounded-2xl border border-slate-800 bg-[#0F172A]/80 backdrop-blur-sm"
-              >
-                <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-4">
-                  <Layers className="w-4 h-4" />
-                  Map Layers
-                </h3>
+              <section className="p-5 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-3">
+                <div className="flex items-center gap-2 text-[14px] font-medium text-[#111827]">
+                  <Layers className="w-4 h-4 text-[#0066cc]" strokeWidth={1.5} />
+                  Map overlay
+                </div>
                 <button
+                  type="button"
                   onClick={() => setShowOverlay(!showOverlay)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all text-sm ${
+                  className={`w-full h-9 px-3 rounded-lg border text-[13px] flex items-center justify-between transition-colors ${
                     showOverlay
-                      ? "bg-blue-500/10 text-blue-400 border border-blue-500/30"
-                      : "bg-slate-800/50 text-slate-400 border border-slate-700/50"
+                      ? "bg-[#0066cc]/8 border-[#0066cc]/25 text-[#0052a3] font-medium"
+                      : "bg-[#f5f7fa] border-[var(--hairline-strong)] text-[#4b5565]"
                   }`}
                 >
-                  <Eye className="w-4 h-4" />
-                  Cloud-Free Overlay
-                  <span className="ml-auto text-xs font-mono">
-                    {showOverlay ? "ON" : "OFF"}
+                  <span className="inline-flex items-center gap-2">
+                    <Eye className="w-4 h-4" strokeWidth={1.5} />
+                    Cloud-free footprint
                   </span>
+                  <span className="font-mono text-[12px]">{showOverlay ? "Visible" : "Hidden"}</span>
                 </button>
-              </motion.div>
+              </section>
             )}
           </div>
 
-          {/* Main Map Area */}
-          <div className="lg:col-span-3 flex flex-col gap-4 min-h-[500px]">
-            
-            {/* Map */}
-            <div className="flex-1 rounded-2xl border border-slate-800/60 bg-[#0F172A]/80 backdrop-blur-sm overflow-hidden shadow-2xl relative min-h-[400px]">
+          {/* Map & Results Column */}
+          <div className="lg:col-span-8 space-y-6">
+            <div className="h-[460px] rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-1.5">
               <AetherMap
                 lat={numLat}
                 lng={numLng}
@@ -430,244 +512,237 @@ export default function AetherSarPage() {
               />
             </div>
 
-            {/* Results Panel (slides up after fetch) */}
-            <AnimatePresence>
-              {result && showResults && (
-                <motion.div
-                  initial={{ opacity: 0, y: 30, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: "auto" }}
-                  exit={{ opacity: 0, y: 30, height: 0 }}
-                  transition={{ duration: 0.5, type: "spring", bounce: 0.2 }}
-                >
-                  <div className="p-5 rounded-2xl border border-slate-800/60 bg-[#0F172A]/80 backdrop-blur-sm">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <div className="w-1.5 h-4 bg-blue-500 rounded-full" />
-                        AI Cloud Removal Results
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md font-bold uppercase">
-                          ✓ Processed
-                        </span>
-                        <button
-                          onClick={() => setShowResults(false)}
-                          className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
-                        >
-                          Hide
-                        </button>
-                      </div>
+            {result && showResults && (
+              <section className="p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[16px] font-medium text-[#111827]">Reconstruction output</h3>
+                    <p className="text-[13px] text-[#4b5565]">
+                      Compare cloudy optical input with radar-fused reconstruction
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCompareView(!compareView)}
+                      className={`h-8 px-3 rounded-lg border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                        compareView
+                          ? "bg-[#0066cc] text-white border-[#0066cc]"
+                          : "bg-[#f5f7fa] text-[#111827] border-[var(--hairline-strong)] hover:bg-[#eceff4]"
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      {compareView ? "Grid view" : "Split compare"}
+                    </button>
+                    {!enhancedUrl && (
+                      <button
+                        type="button"
+                        onClick={handleEnhance}
+                        disabled={isEnhancing || isOfflineMock}
+                        className="h-8 px-3 rounded-lg bg-[#f5f7fa] hover:bg-[#eceff4] border border-[var(--hairline-strong)] text-[12px] font-medium text-[#111827] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        {isEnhancing ? "Upscaling..." : "ESRGAN upscale"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowResults(false)}
+                      className="h-8 px-2.5 text-[12px] text-[#6b7487] hover:text-[#111827] transition-colors"
+                    >
+                      Hide
+                    </button>
+                  </div>
+                </div>
+
+                {compareView ? (
+                  <div className="space-y-3">
+                    <div className="relative h-72 sm:h-80 rounded-xl overflow-hidden border border-[var(--hairline)] bg-[#f5f7fa] select-none">
+                      <img
+                        src={primaryCloudFree}
+                        alt="Cloud-free reconstruction"
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <img
+                        src={result.optical_url || OFFLINE_OPTICAL_CLOUDY_PREVIEW}
+                        alt="Cloudy optical input"
+                        style={{ clipPath: `inset(0 ${100 - comparePos}% 0 0)` }}
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <div
+                        style={{ left: `${comparePos}%` }}
+                        className="absolute top-0 bottom-0 w-0.5 bg-white ring-1 ring-[#111827]/15"
+                      />
+                      <span className="absolute top-3 left-3 px-2 py-1 rounded-md bg-[#ffffff]/90 border border-[var(--hairline)] text-[11px] font-medium text-[#111827]">
+                        Cloudy optical
+                      </span>
+                      <span className="absolute top-3 right-3 px-2 py-1 rounded-md bg-[#ffffff]/90 border border-[var(--hairline)] text-[11px] font-medium text-[#0066cc]">
+                        Cloud-free
+                      </span>
                     </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {/* SAR Input */}
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: 0.1 }}
-                        className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] group hover:border-blue-500/50 transition-all"
-                      >
-                        <div className="p-2.5 bg-slate-800/50 text-xs font-semibold text-slate-400 uppercase text-center tracking-wider flex items-center justify-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-slate-500" />
-                          SAR Input
-                        </div>
-                        <div className="relative overflow-hidden">
-                          <img
-                            src={result.sar_url || ""}
-                            className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
-                            alt="SAR"
-                            onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&q=80"; }}
-                          />
-                        </div>
-                      </motion.div>
-
-                      {/* Optical (Cloudy) */}
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: 0.2 }}
-                        className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] group hover:border-amber-500/50 transition-all"
-                      >
-                        <div className="p-2.5 bg-slate-800/50 text-xs font-semibold text-amber-400/80 uppercase text-center tracking-wider flex items-center justify-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-amber-500" />
-                          Optical Input (Cloudy)
-                        </div>
-                        <div className="relative overflow-hidden">
-                          <img
-                            src={result.optical_url || ""}
-                            className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
-                            alt="Optical"
-                            onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80"; }}
-                          />
-                        </div>
-                      </motion.div>
-
-                      {/* Cloud-Free Result */}
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: 0.3 }}
-                        className="rounded-xl overflow-hidden border-2 border-blue-500/40 bg-[#050914] shadow-lg shadow-blue-500/10 group hover:border-blue-500/70 transition-all"
-                      >
-                        <div className="p-2.5 bg-blue-900/20 text-xs font-bold text-blue-400 uppercase text-center tracking-wider flex items-center justify-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                          Cloud-Free Result
-                        </div>
-                        <div className="relative overflow-hidden group">
-                          <img
-                            src={enhancedUrl || result.cloud_free_url}
-                            className={`w-full h-48 object-cover transition-all duration-700 ${enhancedUrl ? 'scale-110' : 'group-hover:scale-105'}`}
-                            alt="Cloud Free"
-                            onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?w=800&q=80"; }}
-                          />
-                          {!enhancedUrl && (
-                            <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 to-transparent flex justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button 
-                                onClick={handleEnhance}
-                                disabled={isEnhancing}
-                                className="bg-blue-600 hover:bg-blue-500 text-white text-[10px] uppercase tracking-wider font-bold py-1.5 px-4 rounded-full shadow-lg shadow-blue-500/20 flex items-center gap-2"
-                              >
-                                {isEnhancing ? "Running ESRGAN..." : "✨ AI Enhance"}
-                              </button>
-                            </div>
-                          )}
-                          {enhancedUrl && (
-                            <div className="absolute top-2 right-2 bg-blue-500/90 backdrop-blur px-2 py-0.5 rounded text-[10px] font-bold text-white shadow border border-blue-400">
-                              8K UHD
-                            </div>
-                          )}
-                        </div>
-                      </motion.div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[12px] text-[#6b7487]">Comparison split</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={comparePos}
+                        onChange={(e) => setComparePos(Number(e.target.value))}
+                        aria-label="Before and after split position"
+                        className="flex-1 accent-[#0066cc]"
+                      />
+                      <span className="text-[12px] font-mono tabular-nums text-[#4b5565] w-10 text-right">
+                        {comparePos}%
+                      </span>
                     </div>
+                  </div>
+                ) : (
+                  <div
+                    className={`grid grid-cols-1 gap-4 ${
+                      result.uncertainty_url ? "md:grid-cols-4" : "md:grid-cols-3"
+                    }`}
+                  >
+                    <figure className="rounded-xl overflow-hidden border border-[var(--hairline)] bg-[#f5f7fa]">
+                      <figcaption className="px-3 py-2 text-[12px] font-medium text-[#4b5565] border-b border-[var(--hairline)] bg-[#ffffff]">
+                        SAR VV input
+                      </figcaption>
+                      <img
+                        src={result.sar_url || OFFLINE_SAR_PREVIEW}
+                        alt="SAR VV input"
+                        onError={(e) => {
+                          e.currentTarget.src = OFFLINE_SAR_PREVIEW;
+                        }}
+                        className="w-full h-44 object-cover"
+                      />
+                    </figure>
 
-                    {/* NEW: Enhanced Analysis Section */}
-                    {landAnalysis && (
-                      <div className="mt-6 border-t border-slate-800/60 pt-6">
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-4">
-                          <div className="w-1.5 h-4 bg-indigo-500 rounded-full" />
-                          Enhanced Land Analysis
-                        </h3>
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                          
-                          {/* 3D Terrain Viewer */}
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ delay: 0.4 }}
-                            className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] relative group h-56 flex items-center justify-center"
-                          >
-                            {terrainData ? (
-                              <>
-                                <Terrain3D 
-                                  colorUrl={result.cloud_free_url} 
-                                  heightmapUrl={terrainData.heightmap_url} 
-                                  minElev={terrainData.min_elev} 
-                                  maxElev={terrainData.max_elev} 
-                                />
-                                <div className="absolute top-2 left-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
-                                  <p className="text-[10px] font-mono text-slate-300">NASA SRTM DEM</p>
-                                </div>
-                                <div className="absolute bottom-2 right-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
-                                  <p className="text-[10px] font-mono text-indigo-400">Interactive 3D Mode</p>
-                                </div>
-                              </>
-                            ) : (
-                              <div className="text-center">
-                                <p className="text-xs text-slate-500">Failed to load 3D terrain.</p>
-                              </div>
-                            )}
-                          </motion.div>
+                    <figure className="rounded-xl overflow-hidden border border-[var(--hairline)] bg-[#f5f7fa]">
+                      <figcaption className="px-3 py-2 text-[12px] font-medium text-[#4b5565] border-b border-[var(--hairline)] bg-[#ffffff]">
+                        Optical input
+                      </figcaption>
+                      <img
+                        src={result.optical_url || OFFLINE_OPTICAL_CLOUDY_PREVIEW}
+                        alt="Cloudy optical input"
+                        onError={(e) => {
+                          e.currentTarget.src = OFFLINE_OPTICAL_CLOUDY_PREVIEW;
+                        }}
+                        className="w-full h-44 object-cover"
+                      />
+                    </figure>
 
-                          {/* Semantic Overlay Map */}
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ delay: 0.45 }}
-                            className="rounded-xl overflow-hidden border border-slate-700/50 bg-[#050914] relative group h-56 flex items-center justify-center"
-                          >
-                            {landAnalysis && landAnalysis.segmentation_url ? (
-                              <>
-                                <img src={result.optical_url} className="absolute inset-0 w-full h-full object-cover opacity-50 grayscale group-hover:opacity-100 transition-opacity duration-700" alt="Optical Background" onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=600&q=80"; }} />
-                                <img src={landAnalysis.segmentation_url} className="absolute inset-0 w-full h-full object-cover mix-blend-screen opacity-90 group-hover:opacity-50 transition-opacity duration-700" alt="Semantic Overlay" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                                <div className="absolute top-2 left-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
-                                  <p className="text-[10px] font-mono text-emerald-400">AI Semantic Overlay</p>
-                                </div>
-                                <div className="absolute bottom-2 right-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md pointer-events-none z-10">
-                                  <p className="text-[10px] font-mono text-slate-300">Hover to toggle</p>
-                                </div>
-                              </>
-                            ) : (
-                              <div className="text-center">
-                                <p className="text-xs text-slate-500">Generating overlay...</p>
-                              </div>
-                            )}
-                          </motion.div>
+                    <figure className="rounded-xl overflow-hidden border border-[#0066cc]/35 bg-[#f5f7fa]">
+                      <figcaption className="px-3 py-2 text-[12px] font-medium text-[#0066cc] border-b border-[var(--hairline)] bg-[#ffffff] flex items-center justify-between">
+                        <span>Cloud-free output</span>
+                        {enhancedUrl && <span className="font-mono text-[11px]">Upscaled</span>}
+                      </figcaption>
+                      <img
+                        src={primaryCloudFree}
+                        alt="Cloud-free output"
+                        onError={(e) => {
+                          e.currentTarget.src = OFFLINE_CLOUD_FREE_PREVIEW;
+                        }}
+                        className="w-full h-44 object-cover"
+                      />
+                    </figure>
 
-                          {/* Land Analysis Data */}
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ delay: 0.5 }}
-                            className="rounded-xl border border-slate-700/50 bg-[#0F172A] p-5 h-56 flex flex-col justify-center"
-                          >
-                            <div className="flex items-center justify-between mb-4">
-                              <h4 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-                                📊 Segmentation Breakdown
-                              </h4>
-                              <span className="text-[10px] text-blue-400 bg-blue-400/10 px-2 py-1 rounded-md font-mono border border-blue-500/20">
-                                NDVI + NDWI
-                              </span>
-                            </div>
-                            
-                            <div className="space-y-4">
-                              {/* Farmland */}
-                              <div>
-                                <div className="flex justify-between text-xs font-bold text-emerald-400 mb-2">
-                                  <span>Farmland / Crops</span>
-                                  <span className="text-slate-300 font-mono">{landAnalysis.farmland}%</span>
-                                </div>
-                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.farmland}%` }} transition={{ duration: 1, delay: 0.6 }} className="bg-emerald-500 h-full rounded-full" />
-                                </div>
-                              </div>
-                              {/* Urban */}
-                              <div>
-                                <div className="flex justify-between text-xs font-bold text-slate-400 mb-2">
-                                  <span>Barren / Urban / Dry Grass</span>
-                                  <span className="text-slate-300 font-mono">{landAnalysis.urban}%</span>
-                                </div>
-                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.urban}%` }} transition={{ duration: 1, delay: 0.7 }} className="bg-slate-500 h-full rounded-full" />
-                                </div>
-                              </div>
-                              {/* Water */}
-                              <div>
-                                <div className="flex justify-between text-xs font-bold text-blue-400 mb-2">
-                                  <span>Water Bodies</span>
-                                  <span className="text-slate-300 font-mono">{landAnalysis.water}%</span>
-                                </div>
-                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.water}%` }} transition={{ duration: 1, delay: 0.8 }} className="bg-blue-500 h-full rounded-full" />
-                                </div>
-                              </div>
-                              {/* Vegetation */}
-                              <div>
-                                <div className="flex justify-between text-xs mb-1.5">
-                                  <span className="text-green-500 font-medium">Dense Vegetation / Forest</span>
-                                  <span className="text-slate-300 font-mono">{landAnalysis.vegetation}%</span>
-                                </div>
-                                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                                  <motion.div initial={{ width: 0 }} animate={{ width: `${landAnalysis.vegetation}%` }} transition={{ duration: 1, delay: 0.9 }} className="bg-green-500 h-full rounded-full" />
-                                </div>
-                              </div>
-                            </div>
-                          </motion.div>
-                        </div>
-                      </div>
+                    {result.uncertainty_url && (
+                      <figure className="rounded-xl overflow-hidden border border-[var(--hairline)] bg-[#f5f7fa]">
+                        <figcaption className="px-3 py-2 text-[12px] font-medium text-[#4b5565] border-b border-[var(--hairline)] bg-[#ffffff]">
+                          Epistemic uncertainty
+                        </figcaption>
+                        <img
+                          src={result.uncertainty_url}
+                          alt="Epistemic uncertainty map"
+                          className="w-full h-44 object-cover"
+                        />
+                      </figure>
                     )}
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                )}
+
+                {landAnalysis && (
+                  <div className="pt-5 border-t border-[var(--hairline)] space-y-4">
+                    <h4 className="text-[15px] font-medium text-[#111827]">
+                      Land cover and terrain
+                    </h4>
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      <div className="rounded-xl overflow-hidden border border-[var(--hairline)] bg-[#f5f7fa] relative h-56">
+                        {terrainData ? (
+                          <>
+                            <Terrain3D
+                              colorUrl={result.cloud_free_url}
+                              heightmapUrl={terrainData.heightmap_url}
+                              minElev={terrainData.min_elev}
+                              maxElev={terrainData.max_elev}
+                            />
+                            <span className="absolute top-2.5 left-2.5 bg-[#ffffff]/90 px-2 py-0.5 rounded border border-[var(--hairline)] text-[11px] font-mono text-[#111827] pointer-events-none">
+                              NASA SRTM DEM
+                            </span>
+                          </>
+                        ) : (
+                          <div className="h-full flex items-center justify-center text-[12px] text-[#6b7487]">
+                            Elevation unavailable
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl overflow-hidden border border-[var(--hairline)] bg-[#f5f7fa] relative h-56">
+                        {landAnalysis.segmentation_url ? (
+                          <>
+                            <img
+                              src={result.optical_url || OFFLINE_OPTICAL_CLOUDY_PREVIEW}
+                              alt="Optical base"
+                              className="absolute inset-0 w-full h-full object-cover opacity-55"
+                            />
+                            <img
+                              src={landAnalysis.segmentation_url}
+                              alt="Semantic classification"
+                              className="absolute inset-0 w-full h-full object-cover mix-blend-multiply opacity-85"
+                            />
+                            <span className="absolute top-2.5 left-2.5 bg-[#ffffff]/90 px-2 py-0.5 rounded border border-[var(--hairline)] text-[11px] font-mono text-[#111827]">
+                              NDVI + NDWI mask
+                            </span>
+                          </>
+                        ) : (
+                          <div className="h-full flex items-center justify-center text-[12px] text-[#6b7487]">
+                            Segmentation unavailable
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--hairline)] bg-[#f5f7fa] p-4 min-h-56 flex flex-col justify-between">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-[13px] font-medium text-[#111827]">
+                            Class distribution
+                          </span>
+                          <span className="text-[11px] font-mono text-[#6b7487]">30 m scale</span>
+                        </div>
+                        <div className="space-y-2.5">
+                          {[
+                            { label: "Farmland", val: landAnalysis.farmland, bar: "bg-[#16a34a]" },
+                            { label: "Urban and barren", val: landAnalysis.urban, bar: "bg-[#6b7487]" },
+                            { label: "Water bodies", val: landAnalysis.water, bar: "bg-[#0066cc]" },
+                            { label: "Dense forest", val: landAnalysis.vegetation, bar: "bg-[#15803d]" },
+                          ].map((row) => (
+                            <div key={row.label} className="space-y-1">
+                              <div className="flex justify-between text-[12px]">
+                                <span className="text-[#4b5565]">{row.label}</span>
+                                <span className="font-mono tabular-nums text-[#111827]">
+                                  {row.val}%
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-[#e5e7eb] rounded-full overflow-hidden">
+                                <div className={`h-full rounded-full ${row.bar}`} style={{ width: `${row.val}%` }} />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         </div>
       </div>

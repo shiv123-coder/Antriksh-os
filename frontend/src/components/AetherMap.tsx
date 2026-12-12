@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -23,12 +23,10 @@ export default function AetherMap({
 }: AetherMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const markerRef = useRef<L.Marker | null>(null);
+  const markerRef = useRef<L.CircleMarker | null>(null);
+  const ringRef = useRef<L.CircleMarker | null>(null);
   const overlayRef = useRef<L.ImageOverlay | null>(null);
-  const pulseMarkerRef = useRef<L.CircleMarker | null>(null);
-  const [mapReady, setMapReady] = useState(false);
 
-  // Initialize map
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
@@ -39,65 +37,42 @@ export default function AetherMap({
       attributionControl: true,
     });
 
-    // Standard OpenStreetMap (Free, no API key, green/natural look)
-    L.tileLayer(
-      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-      {
-        attribution: "© OpenStreetMap contributors",
-        maxZoom: 19,
-      }
-    ).addTo(map);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "OpenStreetMap",
+      maxZoom: 19,
+    }).addTo(map);
 
-    // Zoom control on the right
     L.control.zoom({ position: "topright" }).addTo(map);
 
-    // Custom pulsing marker
-    const pulseMarker = L.circleMarker([lat, lng], {
-      radius: 10,
-      color: "#3b82f6",
-      fillColor: "#3b82f6",
-      fillOpacity: 0.4,
-      weight: 2,
-      className: "aether-pulse-marker",
+    const ring = L.circleMarker([lat, lng], {
+      radius: 14,
+      color: "#0066cc",
+      fillColor: "#0066cc",
+      fillOpacity: 0.12,
+      weight: 1.5,
     }).addTo(map);
-    pulseMarkerRef.current = pulseMarker;
+    ringRef.current = ring;
 
-    // Main marker
-    const markerIcon = L.divIcon({
-      className: "aether-marker",
-      html: `<div style="
-        width: 20px; height: 20px; 
-        background: radial-gradient(circle, #60a5fa 0%, #3b82f6 50%, #1d4ed8 100%);
-        border: 3px solid white;
-        border-radius: 50%;
-        box-shadow: 0 0 20px rgba(59, 130, 246, 0.8), 0 0 40px rgba(59, 130, 246, 0.4);
-      "></div>`,
-      iconSize: [20, 20],
-      iconAnchor: [10, 10],
-    });
-
-    const marker = L.marker([lat, lng], { icon: markerIcon }).addTo(map);
+    const marker = L.circleMarker([lat, lng], {
+      radius: 6,
+      color: "#ffffff",
+      fillColor: "#0066cc",
+      fillOpacity: 1,
+      weight: 2,
+    }).addTo(map);
     markerRef.current = marker;
 
-    // Click handler — update coordinates on map click
     map.on("click", (e: L.LeafletMouseEvent) => {
       const { lat: clickLat, lng: clickLng } = e.latlng;
       marker.setLatLng([clickLat, clickLng]);
-      pulseMarker.setLatLng([clickLat, clickLng]);
+      ring.setLatLng([clickLat, clickLng]);
       onLocationChange(
         parseFloat(clickLat.toFixed(4)),
         parseFloat(clickLng.toFixed(4))
       );
     });
 
-    // Move end handler — sync coordinates when map is dragged
-    map.on("moveend", () => {
-      const center = map.getCenter();
-      // Only update if no marker interaction is happening
-    });
-
     mapRef.current = map;
-    setMapReady(true);
 
     return () => {
       map.remove();
@@ -106,55 +81,48 @@ export default function AetherMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update marker position when lat/lng changes externally
   useEffect(() => {
-    if (!mapRef.current || !markerRef.current || !pulseMarkerRef.current) return;
+    if (!mapRef.current || !markerRef.current || !ringRef.current) return;
     markerRef.current.setLatLng([lat, lng]);
-    pulseMarkerRef.current.setLatLng([lat, lng]);
+    ringRef.current.setLatLng([lat, lng]);
   }, [lat, lng]);
 
-  // Fly-to animation when fetch is triggered
   useEffect(() => {
     if (!mapRef.current || !flyTrigger) return;
     mapRef.current.flyTo([lat, lng], 14, {
-      duration: 2.0,
+      duration: 1.5,
       easeLinearity: 0.25,
     });
   }, [flyTrigger, lat, lng]);
 
-  // Overlay the cloud-free result on the map
   useEffect(() => {
     if (!mapRef.current) return;
 
-    // Remove previous overlay
     if (overlayRef.current) {
       mapRef.current.removeLayer(overlayRef.current);
       overlayRef.current = null;
     }
 
     if (cloudFreeUrl) {
-      // Calculate precise Earth Engine bounds (500m buffer accounting for Earth's curvature at Pune's latitude)
-      // 1 deg Lat = 111.32km. 1 deg Lng at 18.5 deg = 105.53km
-      const latOffset = 500 / 111320; // 0.00449
-      const lngOffset = 500 / 105530; // 0.00473
-      
+      const latOffset = 500 / 111320;
+      const lngOffset = 500 / 105530;
+
       const bounds: L.LatLngBoundsExpression = [
         [lat - latOffset, lng - lngOffset],
         [lat + latOffset, lng + lngOffset],
       ];
 
       const overlay = L.imageOverlay(cloudFreeUrl, bounds, {
-        opacity: 0.85,
+        opacity: 0.88,
         interactive: false,
         className: "aether-overlay-image",
       }).addTo(mapRef.current);
 
       overlayRef.current = overlay;
 
-      // Fly to the overlay area
       mapRef.current.flyToBounds(bounds, {
         padding: [80, 80],
-        duration: 1.5,
+        duration: 1.2,
       });
     }
   }, [cloudFreeUrl, lat, lng]);
@@ -163,82 +131,60 @@ export default function AetherMap({
     <div className="relative w-full h-full rounded-xl overflow-hidden">
       <div ref={mapContainerRef} className="w-full h-full" />
 
-      {/* Loading overlay */}
       {isLoading && (
-        <div className="absolute inset-0 bg-[#0B1120]/70 backdrop-blur-sm z-[1000] flex flex-col items-center justify-center">
-          <div className="relative">
-            <div className="w-20 h-20 rounded-full border-4 border-blue-500/30 border-t-blue-500 animate-spin" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-8 h-8 rounded-full bg-blue-500/20 animate-ping" />
-            </div>
-          </div>
-          <p className="text-blue-400 font-medium mt-4 text-sm">
-            Processing Satellite Data...
+        <div className="absolute inset-0 bg-[#ffffff]/75 backdrop-blur-sm z-[1000] flex flex-col items-center justify-center">
+          <div className="w-7 h-7 rounded-full border-2 border-[#111827]/15 border-t-[#0066cc] animate-spin" />
+          <p className="text-[#111827] font-medium mt-3 text-[13px]">
+            Fetching SAR and optical bands
           </p>
-          <p className="text-slate-500 text-xs mt-1">
-            Fetching SAR radar & optical imagery
+          <p className="text-[#4b5565] text-[12px] mt-0.5">
+            Running FFT cross-attention inference
           </p>
         </div>
       )}
 
-      {/* Coordinates HUD overlay */}
-      <div className="absolute top-3 left-3 z-[1000] bg-[#0B1120]/80 backdrop-blur-md border border-slate-700/60 rounded-lg px-3 py-2 text-xs font-mono">
-        <span className="text-slate-400">LAT:</span>{" "}
-        <span className="text-blue-400">{lat.toFixed(4)}</span>
-        <span className="text-slate-600 mx-2">|</span>
-        <span className="text-slate-400">LNG:</span>{" "}
-        <span className="text-blue-400">{lng.toFixed(4)}</span>
+      <div className="absolute top-3 left-3 z-[1000] bg-[#ffffff]/95 backdrop-blur-sm border border-[var(--hairline-strong)] rounded-lg px-3 py-1.5 text-[12px] font-mono tabular-nums text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+        <span className="text-[#6b7487]">Lat</span> {lat.toFixed(4)}
+        <span className="text-[#d1d5db] mx-2">|</span>
+        <span className="text-[#6b7487]">Lng</span> {lng.toFixed(4)}
       </div>
 
-      {/* Click instruction */}
       {!cloudFreeUrl && !isLoading && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000] bg-[#0B1120]/80 backdrop-blur-md border border-slate-700/60 rounded-full px-4 py-2 text-xs text-slate-300">
-          <span className="text-blue-400 mr-1">💡</span> Click anywhere on the
-          map to select coordinates
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[1000] bg-[#ffffff]/95 backdrop-blur-sm border border-[var(--hairline-strong)] rounded-lg px-3.5 py-1.5 text-[12px] text-[#4b5565] shadow-[0_1px_2px_rgba(0,0,0,0.06)] whitespace-nowrap">
+          Click map to target coordinates
         </div>
       )}
 
-      {/* Pulse animation styles */}
       <style jsx global>{`
-        .aether-pulse-marker {
-          animation: aether-pulse 2s ease-in-out infinite;
-        }
-        @keyframes aether-pulse {
-          0%, 100% {
-            opacity: 0.4;
-            stroke-width: 2;
-          }
-          50% {
-            opacity: 0.8;
-            stroke-width: 4;
-          }
-        }
         .aether-overlay-image {
-          border: 2px solid rgba(59, 130, 246, 0.5);
+          border: 1.5px solid #0066cc;
           border-radius: 4px;
-          box-shadow: 0 0 30px rgba(59, 130, 246, 0.3);
-          transition: opacity 0.5s ease-in-out;
         }
         .leaflet-container {
-          background: #0B1120 !important;
+          background: #f5f7fa !important;
           font-family: inherit;
         }
+        .leaflet-control-zoom {
+          border: 1px solid rgba(17, 24, 39, 0.14) !important;
+          border-radius: 8px !important;
+          overflow: hidden;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+        }
         .leaflet-control-zoom a {
-          background: #0F172A !important;
-          color: #94a3b8 !important;
-          border-color: #1e293b !important;
+          background: #ffffff !important;
+          color: #111827 !important;
+          border-color: rgba(17, 24, 39, 0.08) !important;
         }
         .leaflet-control-zoom a:hover {
-          background: #1e293b !important;
-          color: white !important;
+          background: #f5f7fa !important;
         }
         .leaflet-control-attribution {
-          background: rgba(11, 17, 32, 0.7) !important;
-          color: #475569 !important;
-          font-size: 9px !important;
+          background: rgba(255, 255, 255, 0.85) !important;
+          color: #6b7487 !important;
+          font-size: 10px !important;
         }
         .leaflet-control-attribution a {
-          color: #6366f1 !important;
+          color: #0066cc !important;
         }
       `}</style>
     </div>

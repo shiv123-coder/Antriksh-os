@@ -1,61 +1,107 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from 'react';
-import DashboardLayout from '@/components/DashboardLayout';
-import { Satellite, MapPin, AlertTriangle, Database } from 'lucide-react';
-import Link from 'next/link';
+import React, { useEffect, useState, useRef } from "react";
+import DashboardLayout from "@/components/DashboardLayout";
+import { Satellite, Activity, Layers, ArrowUpRight } from "lucide-react";
+import Link from "next/link";
 import createGlobe from "cobe";
 import { motion, AnimatePresence } from "framer-motion";
 
-const INITIAL_ALERTS = [
-  { id: 1, title: "Forest Fire Detected", loc: "Kanha, Madhya Pradesh", time: "10:34 AM", type: "red" },
-  { id: 2, title: "Flood Detected", loc: "Brahmaputra, Assam", time: "09:15 AM", type: "blue" },
-  { id: 3, title: "Heatwave Warning", loc: "Vidarbha, Maharashtra", time: "08:45 AM", type: "amber" },
-  { id: 4, title: "Land Changes Detected", loc: "Rajasthan, India", time: "Yesterday", type: "emerald" },
+type AlertType = "red" | "blue" | "amber" | "emerald";
+
+interface AlertItem {
+  id: number;
+  title: string;
+  loc: string;
+  time: string;
+  type: AlertType;
+}
+
+const INITIAL_ALERTS: AlertItem[] = [
+  { id: 1, title: "Forest fire detected", loc: "Kanha, Madhya Pradesh", time: "10:34", type: "red" },
+  { id: 2, title: "Flood extent rising", loc: "Brahmaputra, Assam", time: "09:15", type: "blue" },
+  { id: 3, title: "Canopy heatwave stress", loc: "Vidarbha, Maharashtra", time: "08:45", type: "amber" },
+  { id: 4, title: "Land cover shift", loc: "Jaisalmer, Rajasthan", time: "Yesterday", type: "emerald" },
 ];
 
-const NEW_ALERTS_POOL = [
-  { title: "Unauthorized Deforestation", loc: "Amazon Basin", type: "red" },
-  { title: "Rapid Urban Expansion", loc: "Gurugram, Haryana", type: "emerald" },
-  { title: "Coastal Erosion Alert", loc: "Kerala Coast", type: "amber" },
-  { title: "Algal Bloom Detected", loc: "Lake Victoria", type: "blue" },
-  { title: "Ice Shelf Fracture", loc: "Larsen C, Antarctica", type: "blue" },
-  { title: "Wildfire Spreading", loc: "California", type: "red" },
-  { title: "Heavy Rainfall Alert", loc: "Mumbai", type: "blue" },
+const NEW_ALERTS_POOL: Omit<AlertItem, "id" | "time">[] = [
+  { title: "Canopy clearing detected", loc: "Western Ghats, Karnataka", type: "red" },
+  { title: "Urban boundary expansion", loc: "Gurugram, Haryana", type: "emerald" },
+  { title: "Coastal shoreline erosion", loc: "Kochi Coast, Kerala", type: "amber" },
+  { title: "Reservoir algal bloom", loc: "Ujani Dam, Maharashtra", type: "blue" },
+  { title: "Monsoon cloudburst cell", loc: "Mumbai Suburban", type: "blue" },
 ];
+
+const STATIONS = [
+  { id: "pune", label: "Pune HQ", coords: [18.5204, 73.8567] as [number, number] },
+  { id: "kanha", label: "Kanha", coords: [22.3333, 80.5] as [number, number] },
+  { id: "assam", label: "Assam", coords: [26.2, 91.7] as [number, number] },
+  { id: "california", label: "California", coords: [37.77, -122.41] as [number, number] },
+];
+
+const DOT_COLOR: Record<AlertType, string> = {
+  red: "bg-[#dc2626]",
+  blue: "bg-[#0066cc]",
+  amber: "bg-[#d97706]",
+  emerald: "bg-[#16a34a]",
+};
+
+const MODULES = [
+  {
+    step: "01",
+    name: "Aether-SAR Cloud Removal",
+    href: "/cloud-removal",
+    status: "Ready",
+    summary: "Sentinel-1 SAR + Sentinel-2 optical fusion for monsoon cloud removal",
+    icon: Satellite,
+  },
+  {
+    step: "02",
+    name: "Epistemic Uncertainty",
+    href: "/cloud-removal",
+    status: "Ready",
+    summary: "Per-pixel confidence heatmaps highlighting radar-reconstructed zones",
+    icon: Activity,
+  },
+  {
+    step: "03",
+    name: "3D Terrain & Land Cover",
+    href: "/cloud-removal",
+    status: "Ready",
+    summary: "NASA SRTM 3D elevation modeling and NDVI/NDWI surface classification",
+    icon: Layers,
+  },
+];
+
+const lngToPhi = (lng: number) => -((lng * Math.PI) / 180) + Math.PI / 2;
 
 export default function DashboardPage() {
   const [dataProcessed, setDataProcessed] = useState(2.45);
   const [satellitesOnline, setSatellitesOnline] = useState(12);
-  const [alerts, setAlerts] = useState(INITIAL_ALERTS);
+  const [alerts, setAlerts] = useState<AlertItem[]>(INITIAL_ALERTS);
   const [areasMonitored, setAreasMonitored] = useState(128);
+  const [selectedStation, setSelectedStation] = useState(STATIONS[0]);
+  const targetPhiRef = useRef(lngToPhi(STATIONS[0].coords[1]));
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    // 1. Data Processed Ticker (Increases slightly every second)
     const dataInterval = setInterval(() => {
-      setDataProcessed(prev => +(prev + 0.01).toFixed(2));
-    }, 1200);
+      setDataProcessed((prev) => +(prev + 0.01).toFixed(2));
+    }, 2400);
 
-    // 2. Satellite fluctuation (Between 12 and 14)
     const satInterval = setInterval(() => {
       setSatellitesOnline(12 + Math.floor(Math.random() * 3));
-    }, 4500);
+    }, 6000);
 
-    // 3. Areas Monitored fluctuation
     const areaInterval = setInterval(() => {
-      setAreasMonitored(prev => prev + Math.floor(Math.random() * 2));
-    }, 8000);
+      setAreasMonitored((prev) => prev + Math.floor(Math.random() * 2));
+    }, 10000);
 
-    // 4. Randomly push a new alert every 10-15 seconds
     const alertInterval = setInterval(() => {
-      const newAlert = NEW_ALERTS_POOL[Math.floor(Math.random() * NEW_ALERTS_POOL.length)];
-      setAlerts(prev => {
-        const next = [{ ...newAlert, id: Date.now(), time: "Just now" }, ...prev];
-        if (next.length > 5) next.pop(); // keep only top 5
-        return next;
-      });
-    }, 8000); // Trigger every 8 seconds for visual demo
+      const sample = NEW_ALERTS_POOL[Math.floor(Math.random() * NEW_ALERTS_POOL.length)];
+      const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+      setAlerts((prev) => [{ ...sample, id: Date.now(), time: now }, ...prev].slice(0, 5));
+    }, 12000);
 
     return () => {
       clearInterval(dataInterval);
@@ -65,239 +111,235 @@ export default function DashboardPage() {
     };
   }, []);
 
-  // Cobe Globe Initialization
   useEffect(() => {
-    let phi = 0;
+    targetPhiRef.current = lngToPhi(selectedStation.coords[1]);
+  }, [selectedStation]);
+
+  useEffect(() => {
     if (!canvasRef.current) return;
+    let phi = targetPhiRef.current;
+    let frameId = 0;
 
     const globe = createGlobe(canvasRef.current, {
       devicePixelRatio: 2,
-      width: 1200,
-      height: 1200,
-      phi: 0,
-      theta: 0.2,
-      dark: 1,
-      diffuse: 1.2,
+      width: 1100,
+      height: 1100,
+      phi,
+      theta: 0.25,
+      dark: 0,
+      diffuse: 1.15,
       mapSamples: 16000,
-      mapBrightness: 6,
-      baseColor: [0.05, 0.05, 0.1],
-      markerColor: [0.9, 0.1, 0.1], // Red markers
-      glowColor: [0.1, 0.1, 0.3],
-      markers: [
-        { location: [18.5204, 73.8567], size: 0.1 }, // Pune
-        { location: [22.3333, 80.5], size: 0.08 }, // Kanha
-        { location: [26.2, 91.7], size: 0.08 }, // Assam
-        { location: [37.77, -122.41], size: 0.07 }, // California
-      ],
-      // @ts-ignore
-      onRender: (state: any) => {
-        // Automatically spin the globe
-        state.phi = phi;
-        phi += 0.003;
-      }
+      mapBrightness: 2.2,
+      baseColor: [0.95, 0.96, 0.98],
+      markerColor: [0.0, 0.4, 0.8],
+      glowColor: [0.9, 0.93, 0.97],
+      arcColor: [0.0, 0.4, 0.8],
+      arcWidth: 0.4,
+      arcHeight: 0.22,
+      markers: STATIONS.map((s, idx) => ({
+        location: s.coords,
+        size: idx === 0 ? 0.08 : 0.05,
+      })),
+      arcs: STATIONS.slice(1).map((s) => ({
+        from: STATIONS[0].coords,
+        to: s.coords,
+      })),
     });
 
-    return () => globe.destroy();
-  }, []);
+    const tick = () => {
+      const diff = targetPhiRef.current - phi;
+      phi += diff * 0.06 + 0.0012;
+      targetPhiRef.current += 0.0012;
+      globe.update({ phi });
+      frameId = window.requestAnimationFrame(tick);
+    };
+    frameId = window.requestAnimationFrame(tick);
 
-  const getAlertColor = (type: string) => {
-    switch (type) {
-      case 'red': return 'text-red-500 bg-red-500/5 border-red-500/10 hover:bg-red-500/10';
-      case 'blue': return 'text-blue-500 bg-blue-500/5 border-blue-500/10 hover:bg-blue-500/10';
-      case 'amber': return 'text-amber-500 bg-amber-500/5 border-amber-500/10 hover:bg-amber-500/10';
-      case 'emerald': return 'text-emerald-500 bg-emerald-500/5 border-emerald-500/10 hover:bg-emerald-500/10';
-      default: return 'text-slate-500 bg-slate-500/5 border-slate-500/10 hover:bg-slate-500/10';
-    }
-  };
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      globe.destroy();
+    };
+  }, []);
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 animate-in fade-in zoom-in duration-500 h-full flex flex-col">
-        
-        {/* Top Header */}
-        <div>
-          <h1 className="text-2xl font-bold text-white mb-1">Dashboard</h1>
-          <p className="text-slate-400 text-sm">Real-time overview of Earth Monitoring</p>
+      <div className="space-y-6">
+        {/* Page Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-[28px] font-medium tracking-[-0.02em] leading-[1.15] text-[#111827]">
+              Mission overview
+            </h2>
+            <p className="text-[14px] text-[#4b5565] mt-1">
+              Orbital coverage, live telemetry alerts, and edge processing pipeline
+            </p>
+          </div>
+          <span className="text-[12px] font-mono tabular-nums text-[#6b7487]">
+            Focus {selectedStation.coords[0].toFixed(2)} N, {selectedStation.coords[1].toFixed(2)} E
+          </span>
         </div>
 
-        {/* Top Metrics Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          <motion.div layout className="p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
-              <Satellite className="w-6 h-6 text-emerald-400" />
+        {/* Top Metric Strip (Numbers only per design system) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-5 rounded-xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+            <p className="text-[13px] text-[#4b5565]">Satellites online</p>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-[30px] font-medium tabular-nums leading-none text-[#111827]">
+                {satellitesOnline}
+              </span>
+              <span className="text-[13px] font-mono tabular-nums text-[#6b7487]">of 15</span>
             </div>
-            <div>
-              <p className="text-xs text-slate-400 mb-1">Satellites Online</p>
-              <div className="flex items-baseline gap-2">
-                <motion.span key={satellitesOnline} initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} className="text-2xl font-bold text-white">{satellitesOnline}</motion.span>
-                <span className="text-xs text-slate-500">/ 15</span>
-              </div>
-            </div>
-          </motion.div>
-          <motion.div layout className="p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-500/10 flex items-center justify-center border border-blue-500/20">
-              <MapPin className="w-6 h-6 text-blue-400" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 mb-1">Areas Monitored</p>
-              <motion.h3 key={areasMonitored} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-2xl font-bold text-white">{areasMonitored}</motion.h3>
-            </div>
-          </motion.div>
-          <motion.div layout className="p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-red-500/10 flex items-center justify-center border border-red-500/20">
-              <AlertTriangle className="w-6 h-6 text-red-400" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 mb-1">Live Alerts</p>
-              <motion.h3 key={alerts.length} initial={{ opacity: 0, x: 5 }} animate={{ opacity: 1, x: 0 }} className="text-2xl font-bold text-white">0{alerts.length}</motion.h3>
-            </div>
-          </motion.div>
-          <motion.div layout className="p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center border border-amber-500/20">
-              <Database className="w-6 h-6 text-amber-400" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 mb-1">Data Processed</p>
-              <h3 className="text-2xl font-bold text-white tabular-nums">{dataProcessed.toFixed(2)} TB</h3>
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Main Dashboard Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 min-h-0">
-          
-          {/* Earth Overview */}
-          <div className="lg:col-span-2 p-6 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm flex flex-col min-h-[400px]">
-            <div className="flex justify-between items-center mb-4 shrink-0">
-              <h3 className="text-lg font-bold text-white">Live Earth Overview</h3>
-              <Link href="/routing-map" className="text-xs text-indigo-400 hover:text-indigo-300 font-medium">View Full Map →</Link>
-            </div>
-            <div className="flex-1 rounded-xl bg-[#050914] border border-slate-800/80 relative flex items-center justify-center overflow-hidden">
-               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-indigo-900/10 via-[#050914] to-[#050914] pointer-events-none"></div>
-               
-               {/* Cobe Globe Canvas */}
-               <canvas
-                  ref={canvasRef}
-                  style={{ width: "100%", height: "100%", maxWidth: 600, maxHeight: 600, objectFit: "contain", opacity: 0.9 }}
-                  className="transition-opacity duration-1000"
-               />
-
-               <div className="absolute bottom-6 z-10 text-center">
-                  <motion.p 
-                    key={alerts.length}
-                    initial={{ scale: 0.9, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    className="text-sm font-medium text-slate-200 bg-slate-900/80 px-4 py-1.5 rounded-full border border-indigo-500/30 backdrop-blur-sm shadow-[0_0_15px_rgba(99,102,241,0.2)]"
-                  >
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block mr-2 animate-pulse"></span>
-                    Global monitoring active. {alerts.length} regions flagged.
-                  </motion.p>
-               </div>
-            </div>
+            <p className="mt-2 text-[12px] text-[#6b7487]">Sentinel-1 and Sentinel-2</p>
           </div>
 
-          {/* Recent Alerts */}
-          <div className="p-6 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm overflow-hidden flex flex-col h-full min-h-[400px]">
-            <div className="flex justify-between items-center mb-6 shrink-0">
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                Recent Alerts
-                <span className="flex h-2 w-2 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+          <div className="p-5 rounded-xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+            <p className="text-[13px] text-[#4b5565]">Areas monitored</p>
+            <div className="mt-2 text-[30px] font-medium tabular-nums leading-none text-[#111827]">
+              {areasMonitored}
+            </div>
+            <p className="mt-2 text-[12px] text-[#16a34a]">Active regional tiles</p>
+          </div>
+
+          <div className="p-5 rounded-xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+            <p className="text-[13px] text-[#4b5565]">Active alerts</p>
+            <div className="mt-2 text-[30px] font-medium tabular-nums leading-none text-[#111827]">
+              {alerts.length}
+            </div>
+            <p className="mt-2 text-[12px] text-[#6b7487]">Across monitored basins</p>
+          </div>
+
+          <div className="p-5 rounded-xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+            <p className="text-[13px] text-[#4b5565]">Telemetry processed</p>
+            <div className="mt-2 flex items-baseline gap-1.5">
+              <span className="text-[30px] font-medium tabular-nums leading-none text-[#111827]">
+                {dataProcessed.toFixed(2)}
+              </span>
+              <span className="text-[14px] font-mono text-[#6b7487]">TB</span>
+            </div>
+            <p className="mt-2 text-[12px] text-[#6b7487]">Local edge archive</p>
+          </div>
+        </div>
+
+        {/* Main Split: Daylight Globe (2/3) + Live Alert Feed (1/3) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <section className="lg:col-span-2 p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-[16px] font-medium text-[#111827]">Global station view</h3>
+                <p className="text-[13px] text-[#4b5565]">Select a ground station to rotate orbit</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 bg-[#f5f7fa] p-1 rounded-lg border border-[var(--hairline)]">
+                {STATIONS.map((station) => {
+                  const active = selectedStation.id === station.id;
+                  return (
+                    <button
+                      key={station.id}
+                      type="button"
+                      onClick={() => setSelectedStation(station)}
+                      className={`px-2.5 h-7 rounded-md text-[12px] transition-colors ${
+                        active
+                          ? "bg-[#ffffff] text-[#111827] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                          : "text-[#4b5565] hover:text-[#111827]"
+                      }`}
+                    >
+                      {station.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="relative flex-1 min-h-[340px] sm:min-h-[400px] rounded-xl bg-[#f5f7fa] border border-[var(--hairline)] flex items-center justify-center overflow-hidden">
+              <canvas
+                ref={canvasRef}
+                style={{ width: "100%", height: "100%", maxWidth: 480, maxHeight: 480, objectFit: "contain" }}
+              />
+              <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#ffffff]/90 backdrop-blur-sm border border-[var(--hairline)] text-[12px]">
+                <span className="text-[#4b5565]">
+                  Station <span className="font-medium text-[#111827]">{selectedStation.label}</span>
                 </span>
-              </h3>
-              <span className="text-xs text-indigo-400 hover:text-indigo-300 font-medium cursor-pointer">Live Feed</span>
-            </div>
-            
-            <div className="flex-1 relative">
-              <div className="absolute inset-0 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-700">
-                <div className="space-y-3">
-                  <AnimatePresence initial={false}>
-                    {alerts.map((alert) => (
-                      <motion.div
-                        key={alert.id}
-                        initial={{ opacity: 0, height: 0, x: 20 }}
-                        animate={{ opacity: 1, height: "auto", x: 0 }}
-                        exit={{ opacity: 0, scale: 0.9, x: -20 }}
-                        transition={{ duration: 0.4, type: "spring", bounce: 0.3 }}
-                      >
-                        <div className={`p-3 rounded-lg border flex gap-3 transition-colors ${getAlertColor(alert.type)}`}>
-                          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 opacity-90" />
-                          <div>
-                            <h4 className="text-sm font-semibold text-white">{alert.title}</h4>
-                            <p className="text-xs text-slate-300 opacity-80">{alert.loc}</p>
-                            <p className="text-[10px] opacity-60 mt-1">{alert.time}</p>
-                          </div>
-                        </div>
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
+                <Link
+                  href="/cloud-removal"
+                  className="inline-flex items-center gap-1 text-[#0066cc] hover:text-[#0052a3] font-medium transition-colors"
+                >
+                  Open cloud removal
+                  <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </Link>
               </div>
             </div>
+          </section>
 
-          </div>
+          <section className="p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] flex flex-col">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[16px] font-medium text-[#111827]">Recent alerts</h3>
+              <span className="text-[12px] font-mono text-[#6b7487]">Live feed</span>
+            </div>
+
+            <div className="flex-1 divide-y divide-[var(--hairline)]">
+              <AnimatePresence initial={false}>
+                {alerts.map((alert) => (
+                  <motion.div
+                    key={alert.id}
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                    className="py-3 first:pt-1 last:pb-1 flex items-start justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${DOT_COLOR[alert.type]}`} />
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-medium text-[#111827] truncate">{alert.title}</p>
+                        <p className="text-[13px] text-[#4b5565] truncate">{alert.loc}</p>
+                      </div>
+                    </div>
+                    <span className="text-[12px] font-mono tabular-nums text-[#6b7487] shrink-0">
+                      {alert.time}
+                    </span>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </section>
         </div>
 
-        {/* CORE SYSTEM MODULES */}
-        <div className="mt-2 mb-4">
-          <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-            <div className="w-1.5 h-5 bg-indigo-500 rounded-full" />
-            Antariksh-OS Core Modules
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            
-            {/* Module 1 */}
-            <Link href="/cloud-removal" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-indigo-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
-              <div className="flex justify-between items-start mb-4">
-                <div className="w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 group-hover:scale-110 transition-transform">
-                  <Satellite className="w-5 h-5 text-indigo-400" />
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md">Online</span>
-              </div>
-              <h4 className="text-md font-bold text-white mb-1">1. Aether-SAR</h4>
-              <p className="text-xs text-slate-400 flex-1">Radar-guided optical cloud removal AI. Pierces through monsoon clouds for clear vision.</p>
-            </Link>
-
-            {/* Module 2 */}
-            <Link href="/crop-analysis" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-emerald-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
-              <div className="flex justify-between items-start mb-4">
-                <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 group-hover:scale-110 transition-transform">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-400"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md">Online</span>
-              </div>
-              <h4 className="text-md font-bold text-white mb-1">2. Spectra-Flow</h4>
-              <p className="text-xs text-slate-400 flex-1">Hyperspectral analysis for crop water stress, flood mask detection, and NDWI mapping.</p>
-            </Link>
-
-            {/* Module 3 */}
-            <Link href="/routing-map" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-blue-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
-              <div className="flex justify-between items-start mb-4">
-                <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center border border-blue-500/20 group-hover:scale-110 transition-transform">
-                  <MapPin className="w-5 h-5 text-blue-400" />
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md">Online</span>
-              </div>
-              <h4 className="text-md font-bold text-white mb-1">3. Geo-Graph</h4>
-              <p className="text-xs text-slate-400 flex-1">Topological routing and resilience engine. Calculates safe evacuation routes avoiding floods.</p>
-            </Link>
-
-            {/* Module 4 */}
-            <Link href="/space-defense" className="group p-5 rounded-2xl bg-[#0F172A]/80 border border-slate-800/60 backdrop-blur-sm hover:border-amber-500/50 hover:bg-slate-800/80 transition-all flex flex-col h-full">
-              <div className="flex justify-between items-start mb-4">
-                <div className="w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center border border-amber-500/20 group-hover:scale-110 transition-transform">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-amber-400"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2 py-1 rounded-md">In Development</span>
-              </div>
-              <h4 className="text-md font-bold text-white mb-1">4. Surya-Shield</h4>
-              <p className="text-xs text-slate-400 flex-1">Tracks Aditya-L1 solar X-ray data for advanced warning of severe satellite-killing solar flares.</p>
-            </Link>
-
+        {/* Core Capabilities */}
+        <section className="space-y-3">
+          <h3 className="text-[16px] font-medium text-[#111827]">Aether-SAR capabilities</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {MODULES.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <Link
+                  key={mod.step}
+                  href={mod.href}
+                  className="group p-5 rounded-xl bg-[#ffffff] border border-[var(--hairline)] hover:border-[#111827]/20 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="w-9 h-9 rounded-lg bg-[#f5f7fa] border border-[var(--hairline)] flex items-center justify-center text-[#111827] group-hover:text-[#0066cc] transition-colors">
+                        <Icon className="w-4 h-4" strokeWidth={1.5} />
+                      </div>
+                      <span className="text-[12px] font-mono text-[#6b7487]">
+                        {mod.step} · {mod.status}
+                      </span>
+                    </div>
+                    <h4 className="text-[15px] font-medium text-[#111827] group-hover:text-[#0066cc] transition-colors">
+                      {mod.name}
+                    </h4>
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-[#4b5565]">
+                      {mod.summary}
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[13px] font-medium text-[#0066cc]">
+                    Open workspace
+                    <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </div>
+                </Link>
+              );
+            })}
           </div>
-        </div>
-
+        </section>
       </div>
     </DashboardLayout>
   );
