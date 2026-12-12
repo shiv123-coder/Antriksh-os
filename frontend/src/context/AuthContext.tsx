@@ -5,7 +5,7 @@ import { onAuthStateChanged, User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
-export type Role = "COMMANDER" | "RESPONDER" | "AGRONOMIST" | null;
+export type Role = "COMMANDER" | "ANALYST" | "RESPONDER" | "AGRONOMIST" | null;
 
 interface AuthContextType {
   user: User | null;

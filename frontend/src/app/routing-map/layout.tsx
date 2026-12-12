@@ -1,3 +1,0 @@
-import { Metadata } from 'next';
-export const metadata: Metadata = { title: 'Routing Map | Antariksh-OS' };
-export default function Layout({ children }: { children: React.ReactNode }) { return children; }

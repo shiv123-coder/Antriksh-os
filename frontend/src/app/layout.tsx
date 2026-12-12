@@ -14,10 +14,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ANTARIKSH-OS | Space Intelligence Engine",
-  description: "Real-Time Space Intelligence to India's Edge",
+  title: "Antariksh OS | Aether-SAR Cloud Removal",
+  description: "Radar-guided optical cloud removal, epistemic uncertainty mapping, and NASA SRTM 3D terrain reconstruction on edge hardware",
   icons: {
-    icon: "/logo.png",
+    icon: "/icon.svg",
   },
 };
 
@@ -27,10 +27,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
-        <AuthProvider>
-          {children}
-        </AuthProvider>
+      <body className="min-h-full flex flex-col bg-[#f5f7fa] text-[#111827]">
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );
