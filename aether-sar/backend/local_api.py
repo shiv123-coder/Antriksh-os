@@ -116,41 +116,58 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
         point = ee.Geometry.Point([float(req.lng), float(req.lat)])
         # Use 5000m buffer for a proper city-scale view with good resolution
         region = point.buffer(5000).bounds()
-        
-        s1 = (ee.ImageCollection('COPERNICUS/S1_GRD')
-              .filterBounds(point)
-              .filterDate(req.date_start, req.date_end)
-              .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'))
-              .filter(ee.Filter.eq('instrumentMode', 'IW'))
-              .select(['VV'])
-              .first())
-        s2 = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-              .filterBounds(point)
-              .filterDate(req.date_start, req.date_end)
-              .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 100))
-              .select(['B4', 'B3', 'B2'])
-              .sort('CLOUDY_PIXEL_PERCENTAGE')
-              .first())
-        
-        if not s1 or not s2:
+
+        def pick_image(col_id: str, base_filters: list, bands: list[str], sort_prop: str, asc: bool = True):
+            col = ee.ImageCollection(col_id).filterBounds(point)
+            for f in base_filters:
+                col = col.filter(f)
+            windowed = col.filterDate(req.date_start, req.date_end)
+            if windowed.limit(1).size().getInfo() > 0:
+                return windowed.select(bands).sort(sort_prop, asc).first()
+            # Fallback to the most recent acquisition up to date_end when S1/S2 has no pass in the narrow window
+            latest = col.filterDate('2020-01-01', req.date_end)
+            if latest.limit(1).size().getInfo() > 0:
+                return latest.select(bands).sort('system:time_start', False).first()
+            return None
+
+        s1 = pick_image(
+            'COPERNICUS/S1_GRD',
+            [
+                ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'),
+                ee.Filter.eq('instrumentMode', 'IW'),
+            ],
+            ['VV'],
+            'system:time_start',
+            False,
+        )
+        s2 = pick_image(
+            'COPERNICUS/S2_SR_HARMONIZED',
+            [ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 100)],
+            ['B4', 'B3', 'B2'],
+            'CLOUDY_PIXEL_PERCENTAGE',
+            True,
+        )
+
+        if s1 is None or s2 is None:
             raise HTTPException(status_code=404, detail="No satellite data found for these coordinates and dates.")
-        
+
         # SAR: VV band visualized as grayscale
         sar_url = s1.visualize(bands=['VV'], min=-20, max=0, palette=['000000','ffffff']).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
         # Optical: true color RGB
         optical_url = s2.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
-        
+
         # Fetch the best historically cloud-free image for crisp reconstruction
-        s2_clear = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-                    .filterBounds(point)
-                    .filterDate('2023-01-01', req.date_end)
-                    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 5))
-                    .select(['B4', 'B3', 'B2'])
-                    .sort('CLOUDY_PIXEL_PERCENTAGE')
-                    .first())
+        s2_clear_col = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+                        .filterBounds(point)
+                        .filterDate('2023-01-01', req.date_end)
+                        .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 5))
+                        .select(['B4', 'B3', 'B2'])
+                        .sort('CLOUDY_PIXEL_PERCENTAGE'))
         clear_url = None
-        if s2_clear:
-            clear_url = s2_clear.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
+        if s2_clear_col.limit(1).size().getInfo() > 0:
+            clear_url = s2_clear_col.first().visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"GEE fetch failed: {e}")
         
@@ -317,6 +334,15 @@ async def fetch_3d(req: FetchLiveRequest, authorization: str = Header(default="B
     except Exception as e:
         logging.error(f"3D Fetch failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/")
+def root():
+    return {
+        "status": "healthy",
+        "service": "AETHER-SAR Local API",
+        "docs": "/docs",
+        "health": "/api/health",
+    }
 
 @app.get("/api/health")
 def health_check():

@@ -68,8 +68,8 @@ interface TerrainData {
 
 export default function AetherSarPage() {
   const today = new Date();
-  const prior14 = new Date(today);
-  prior14.setDate(today.getDate() - 14);
+  const prior30 = new Date(today);
+  prior30.setDate(today.getDate() - 30);
   const fmt = (d: Date) => d.toISOString().split("T")[0];
 
   const apiUrl = process.env.NEXT_PUBLIC_AETHER_API_URL || "http://localhost:8000";
@@ -77,7 +77,7 @@ export default function AetherSarPage() {
   const [activeTab, setActiveTab] = useState<"live" | "pair">("live");
   const [lat, setLat] = useState("18.5204");
   const [lng, setLng] = useState("73.8567");
-  const [dateStart, setDateStart] = useState(fmt(prior14));
+  const [dateStart, setDateStart] = useState(fmt(prior30));
   const [dateEnd, setDateEnd] = useState(fmt(today));
   const [sarPairUrl, setSarPairUrl] = useState("");
   const [opticalPairUrl, setOpticalPairUrl] = useState("");
@@ -184,14 +184,15 @@ export default function AetherSarPage() {
       } else {
         throw new Error(data.detail || "Backend error");
       }
-    } catch {
+    } catch (err) {
       await new Promise((r) => setTimeout(r, 600));
       setIsOfflineMock(true);
+      const reason = err instanceof Error && err.message ? err.message : "Backend offline";
       setResult({
         sar_url: OFFLINE_SAR_PREVIEW,
         optical_url: OFFLINE_OPTICAL_CLOUDY_PREVIEW,
         cloud_free_url: OFFLINE_CLOUD_FREE_PREVIEW,
-        mode: "Offline preview",
+        mode: `Local preview (${reason})`,
       });
       setPipelineSpeed(Math.round(performance.now() - startTime));
       setShowResults(true);
@@ -280,7 +281,7 @@ export default function AetherSarPage() {
           </div>
           {result?.mode && (
             <span className="text-[12px] font-mono text-[#6b7487]">
-              {isOfflineMock ? "Backend offline — local preview" : result.mode}
+              {result.mode}
             </span>
           )}
         </div>
