@@ -1,36 +1,52 @@
-# ANTARIKSH-OS: Global Deployment Architecture
+# ANTARIKSH-OS (AETHER-SAR): System & Deployment Architecture
 
-ANTARIKSH-OS is designed as a **Military-Grade, 100% Offline Edge AI Platform**. 
-
-Unlike traditional monoliths or expensive cloud-dependent systems that fail during internet blackouts or disaster scenarios, this architecture guarantees survival, privacy, and ultra-low latency execution directly on the user's local hardware.
-
-Here is the exact architecture you can show to your professors and examiners:
-
-## 1. The Core AI Engine (100% Offline Edge Execution)
-* **Technology:** PyTorch, ONNXRuntime, INT8 Quantization
-* **Deployment Location:** **Local Laptop CPU**
-* **Purpose:** All Deep Learning models (including 1D CNNs, Dual-Head UNets, and SAM2 ViT decoders) are mathematically quantized down to Int8 precision. This allows them to run entirely on a standard CPU in **under 15 milliseconds** without requiring *any* Cloud GPUs or internet access (once the satellite data is initially downloaded).
-
-## 2. The Distributed Microservice Backend
-* **Technology:** Python, FastAPI, SciPy, Gudhi (Topological Data Analysis)
-* **Deployment Location:** **Localhost / Edge Device**
-* **Purpose:** The system is split into independent microservices that process the ONNX AI inference.
-  * `Port 8000`: **AETHER-SAR** (Cloud Removal via FFT)
-  * `Port 8001`: **GEO-GRAPH** (Topological Disaster Routing & Betti Loss)
-  * `Port 8002`: **SPECTRA-FLOW** (Hyperspectral Expansion & Crop Stress)
-
-## 3. Persistent Storage Backup (Optional Extension)
-* **Technology:** Cloudinary API
-* **Deployment Location:** **Cloudinary Global CDN**
-* **Purpose:** While the system runs 100% offline, any generated Heatmaps and Flood Masks can be securely pushed to Cloudinary when the internet is active. This allows officers to maintain a permanent historical record of crop stress and flood events without filling up the local laptop's hard drive.
-
-## 4. The Hub: Web Command Console (Frontend)
-* **Technology:** Next.js 15, React, Tailwind CSS
-* **Deployment Location:** **Localhost / Vercel**
-* **Purpose:** A glassmorphic, interactive dashboard that securely aggregates the JSON data and Base64 images from all local microservices. It visualizes the alerts and routes dynamically for Agricultural Officers and NDRF Rescue Teams.
+ANTARIKSH-OS is focused on **AETHER-SAR**, a radar-guided optical cloud removal and Earth observation analysis platform built with a **FastAPI + PyTorch** backend and a **Next.js** web command console.
 
 ---
 
-> [!TIP]
-> **Why this impresses professors:** 
-> By running heavy PyTorch AI models on a standard laptop CPU using ONNX Int8 quantization in under 15ms, you have solved the biggest problem with modern AI (massive GPU costs). You have built an offline-first system that functions identically to how ISRO and military edge devices operate in the field!
+## 1. High-Level Architecture
+
+```text
+[Next.js Web Console :3000]  ──HTTP/REST──▶  [FastAPI Backend :8000]
+   │                                            │
+   ├── Firebase Auth & Roles                    ├── Google Earth Engine (S1 SAR, S2 Optical, NASADEM)
+   ├── Leaflet Map + Three.js 3D Terrain        ├── PyTorch / ONNX Inference (Prithvi ViT / Dual-Head U-Net)
+   └── Offline SVG Fallbacks                    └── Cloudinary CDN (Output Image Hosting)
+```
+
+---
+
+## 2. Core AI & Inference Engine (`aether-sar/backend`)
+* **Backbone & Models:**
+  * **Prithvi ViT Encoder + Convolutional Decoder** (`PrithviCloudRemover` in `app/services/inference_service.py` and `app/models/prithvi_mae.py`) using fine-tuned checkpoint `weights/prithvi_pune_finetuned.pt`.
+  * **Dual-Head U-Net** (`DualHeadUNet` and `AetherSARLoss` in `app/models/aether_sar_model.py`, trained via `train.py` on `SEN12MS-CR`), with ONNX export support (`scripts/export_onnx.py`) and optional super-resolution upscaling (`models/upscaler.py`).
+* **Execution:** Runs locally on CPU or CUDA via PyTorch / ONNX Runtime (`.venv`). When trained Prithvi weights are unavailable, `inference_service.py` falls back to a deterministic SAR-optical fusion mock.
+* **Primary Base Paper:** D. Szwarcman *et al.*, *"Prithvi-EO-2.0: A Versatile Multitemporal Foundation Model for Earth Observation Applications"*, *IEEE Transactions on Geoscience and Remote Sensing*, vol. 64, pp. 1–20, 2026, doi: `10.1109/TGRS.2025.3642610`.
+
+---
+
+## 3. Backend Microservice (`Port 8000`)
+* **Framework:** Python FastAPI + Uvicorn (`aether-sar/backend/local_api.py`).
+* **Earth Observation Data (Google Earth Engine):**
+  * `COPERNICUS/S1_GRD` — Sentinel-1 C-band VV SAR backscatter (penetrates clouds).
+  * `COPERNICUS/S2_SR_HARMONIZED` — Sentinel-2 optical RGB and NIR/Green bands for NDVI/NDWI land-cover classification.
+  * `NASA/NASADEM_HGT/001` — 30 m Digital Elevation Model normalized into 512x512 heightmaps.
+* **Endpoints:**
+  * `GET /api/health` — Backend readiness probe.
+  * `POST /api/fetch_live` — Pulls live Sentinel-1/2 imagery via GEE and runs cloud-removal inference.
+  * `POST /api/predict` — Runs inference on a user-supplied SAR + cloudy optical image pair.
+  * `POST /api/analyze_land` — Computes Farmland, Urban, Water, and Dense Forest percentages plus an NDVI/NDWI overlay.
+  * `POST /api/fetch_3d` — Returns a normalized NASADEM heightmap and min/max elevation bounds.
+  * `POST /api/enhance` — Upscales a reconstructed output image.
+
+---
+
+## 4. Persistence & Media Storage
+* **Firebase:** Client-side authentication and operator role lookup (`users` collection in Firestore).
+* **Cloudinary CDN:** Stores generated `cloud_free.png` and `uncertainty.png` outputs returned as URLs to the frontend.
+
+---
+
+## 5. Web Command Console (`frontend`, `Port 3000`)
+* **Stack:** Next.js 16 (App Router), React 19, Tailwind CSS v4, Leaflet / React Leaflet (`AetherMap`), Three.js / React Three Fiber (`Terrain3D`), `cobe`, and `lucide-react`.
+* **Routes:** `/`, `/register`, `/dashboard`, `/cloud-removal`, `/profile`, `/settings`.
