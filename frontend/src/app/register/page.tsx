@@ -48,7 +48,7 @@ export default function Register() {
         createdAt: new Date().toISOString(),
       });
 
-      router.push("/dashboard");
+      router.replace("/dashboard");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to register";
       setError(msg);
