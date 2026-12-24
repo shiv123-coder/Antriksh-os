@@ -46,20 +46,29 @@ def upload_image_array(arr: np.ndarray, path_prefix: str, filename: str) -> str:
     img.save(buffer, format="PNG")
     png_bytes = buffer.getvalue()
 
+    import logging
     import os
-    if not os.environ.get("CLOUDINARY_URL"):
-        import base64
-        return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+    cloudinary_url = os.environ.get("CLOUDINARY_URL", "").strip().strip('"').strip("'")
+    if cloudinary_url.startswith("cloudinary://"):
+        try:
+            os.environ["CLOUDINARY_URL"] = cloudinary_url
+            import cloudinary
+            import cloudinary.uploader
+            cloudinary.config(cloudinary_url=cloudinary_url)
+            response = cloudinary.uploader.upload(
+                png_bytes,
+                folder=path_prefix,
+                public_id=filename.replace('.png', ''),
+                resource_type="image",
+                format="png"
+            )
+            if response and response.get("secure_url"):
+                return response["secure_url"]
+        except Exception as exc:
+            logging.warning(f"Cloudinary upload failed, falling back to inline PNG: {exc}")
 
-    import cloudinary.uploader
-    response = cloudinary.uploader.upload(
-        png_bytes,
-        folder=path_prefix,
-        public_id=filename.replace('.png', ''),
-        resource_type="image",
-        format="png"
-    )
-    return response.get("secure_url")
+    import base64
+    return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
 
 
 def log_prediction(record: dict[str, Any]) -> str:
