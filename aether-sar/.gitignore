@@ -34,4 +34,5 @@ data/
 pune_dataset.zip
 
 *.onnx
+!backend/weights/aether_sar.onnx
 *.onnx.data

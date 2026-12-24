@@ -44,11 +44,16 @@ def upload_image_array(arr: np.ndarray, path_prefix: str, filename: str) -> str:
 
     buffer = io.BytesIO()
     img.save(buffer, format="PNG")
-    buffer.seek(0)
-    
+    png_bytes = buffer.getvalue()
+
+    import os
+    if not os.environ.get("CLOUDINARY_URL"):
+        import base64
+        return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+
     import cloudinary.uploader
     response = cloudinary.uploader.upload(
-        buffer.read(),
+        png_bytes,
         folder=path_prefix,
         public_id=filename.replace('.png', ''),
         resource_type="image",

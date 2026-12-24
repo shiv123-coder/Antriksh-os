@@ -7,20 +7,18 @@ ANTARIKSH-OS is focused on **AETHER-SAR**, a radar-guided optical cloud removal 
 ## 1. High-Level Architecture
 
 ```text
-[Next.js Web Console :3000]  ──HTTP/REST──▶  [FastAPI Backend :8000]
-   │                                            │
-   ├── Firebase Auth & Roles                    ├── Google Earth Engine (S1 SAR, S2 Optical, NASADEM)
-   ├── Leaflet Map + Three.js 3D Terrain        ├── PyTorch / ONNX Inference (Prithvi ViT / Dual-Head U-Net)
-   └── Offline SVG Fallbacks                    └── Cloudinary CDN (Output Image Hosting)
+[Next.js Web Console (antrikshos.xyz / :3000)]  ──HTTP/REST──▶  [FastAPI Backend (Render / :8000)]
+   │                                                              │
+   ├── Firebase Auth & Roles                                      ├── Google Earth Engine (S1 SAR, S2 Optical, NASADEM)
+   ├── Leaflet Map + Three.js 3D Terrain                          ├── ONNX Runtime (`aether_sar.onnx`, Dual-Head U-Net)
+   └── Offline SVG Fallbacks                                      └── Cloudinary CDN (Output Image Hosting)
 ```
 
 ---
 
 ## 2. Core AI & Inference Engine (`aether-sar/backend`)
-* **Backbone & Models:**
-  * **Prithvi ViT Encoder + Convolutional Decoder** (`PrithviCloudRemover` in `app/services/inference_service.py` and `app/models/prithvi_mae.py`) using fine-tuned checkpoint `weights/prithvi_pune_finetuned.pt`.
-  * **Dual-Head U-Net** (`DualHeadUNet` and `AetherSARLoss` in `app/models/aether_sar_model.py`, trained via `train.py` on `SEN12MS-CR`), with ONNX export support (`scripts/export_onnx.py`) and optional super-resolution upscaling (`models/upscaler.py`).
-* **Execution:** Runs locally on CPU or CUDA via PyTorch / ONNX Runtime (`.venv`). When trained Prithvi weights are unavailable, `inference_service.py` falls back to a deterministic SAR-optical fusion mock.
+* **Production Model (`ONNX Runtime`):** `DualHeadUNet` exported to `weights/aether_sar.onnx` (`29.38 MB`, dynamic `H x W` up to `512x512`), run via `onnxruntime` CPU provider (`requirements-prod.txt`) so cloud inference runs cleanly under `512 MB RAM` (Render Free) or lightweight containers (Docker / Azure).
+* **Training & Local Fallback (`PyTorch`):** `DualHeadUNet` and `AetherSARLoss` in `app/models/aether_sar_model.py` (`train.py` on `SEN12MS-CR`), with ONNX export support (`scripts/export_onnx.py`) and PIL/NumPy 4x upscaling (`models/upscaler.py`). If ONNX weights are missing locally, `inference_service.py` optionally loads PyTorch `weights/aether_sar.pth` or falls back to deterministic SAR-optical fusion.
 * **Primary Base Paper:** D. Szwarcman *et al.*, *"Prithvi-EO-2.0: A Versatile Multitemporal Foundation Model for Earth Observation Applications"*, *IEEE Transactions on Geoscience and Remote Sensing*, vol. 64, pp. 1–20, 2026, doi: `10.1109/TGRS.2025.3642610`.
 
 ---

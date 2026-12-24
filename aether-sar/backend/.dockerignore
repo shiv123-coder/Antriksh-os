@@ -1,0 +1,9 @@
+.venv/
+data/
+weights/*.pth
+weights/*.pt
+*.json
+.env
+__pycache__/
+.gradio/
+

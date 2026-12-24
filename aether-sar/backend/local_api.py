@@ -61,17 +61,43 @@ class FetchLiveRequest(BaseModel):
 class EnhanceRequest(BaseModel):
     image_url: str
 
+def ensure_gee():
+    import ee
+
+    if ee.data.is_initialized():
+        return
+    settings = get_settings()
+    if settings.gee_credentials_json:
+        ee.Initialize(ee.ServiceAccountCredentials("", key_data=settings.gee_credentials_json))
+        return
+
+    cred_path = settings.gee_credentials_path
+    if not os.path.exists(cred_path):
+        secret_path = f"/etc/secrets/{os.path.basename(cred_path)}"
+        if os.path.exists(secret_path):
+            cred_path = secret_path
+
+    if os.path.exists(cred_path):
+        ee.Initialize(ee.ServiceAccountCredentials("", key_file=cred_path))
+    else:
+        raise HTTPException(status_code=500, detail="GEE credentials not configured")
+
+
 @app.post("/api/enhance")
 async def enhance_endpoint(req: EnhanceRequest, authorization: str = Header(default="Bearer mock")):
     try:
+        import base64
         import httpx
         from models.upscaler import enhance_image_base64
-        
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(req.image_url)
-            resp.raise_for_status()
-            image_bytes = resp.content
-            
+
+        if req.image_url.startswith("data:") and "," in req.image_url:
+            image_bytes = base64.b64decode(req.image_url.split(",", 1)[1])
+        else:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                resp = await client.get(req.image_url)
+                resp.raise_for_status()
+                image_bytes = resp.content
+
         enhanced_b64 = enhance_image_base64(image_bytes)
         return {"enhanced_url": enhanced_b64}
     except Exception as e:
@@ -105,13 +131,8 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
         raise HTTPException(status_code=401, detail=f"Auth failed: {e}")
         
     import ee
-    settings = get_settings()
     try:
-        if not ee.data.is_initialized():
-            if os.path.exists(settings.gee_credentials_path):
-                ee.Initialize(ee.ServiceAccountCredentials('', key_file=settings.gee_credentials_path))
-            else:
-                raise HTTPException(status_code=500, detail="GEE credentials not found locally")
+        ensure_gee()
                 
         point = ee.Geometry.Point([float(req.lng), float(req.lat)])
         # Use 5000m buffer for a proper city-scale view with good resolution
@@ -199,13 +220,8 @@ async def analyze_land(req: FetchLiveRequest, authorization: str = Header(defaul
         raise HTTPException(status_code=401, detail=f"Auth failed: {e}")
         
     import ee
-    settings = get_settings()
     try:
-        if not ee.data.is_initialized():
-            if os.path.exists(settings.gee_credentials_path):
-                ee.Initialize(ee.ServiceAccountCredentials('', key_file=settings.gee_credentials_path))
-            else:
-                raise HTTPException(status_code=500, detail="GEE credentials not found locally")
+        ensure_gee()
                 
         point = ee.Geometry.Point([float(req.lng), float(req.lat)])
         region = point.buffer(5000).bounds()
@@ -291,13 +307,8 @@ async def fetch_3d(req: FetchLiveRequest, authorization: str = Header(default="B
         raise HTTPException(status_code=401, detail=f"Auth failed: {e}")
         
     import ee
-    settings = get_settings()
     try:
-        if not ee.data.is_initialized():
-            if os.path.exists(settings.gee_credentials_path):
-                ee.Initialize(ee.ServiceAccountCredentials('', key_file=settings.gee_credentials_path))
-            else:
-                raise HTTPException(status_code=500, detail="GEE credentials not found locally")
+        ensure_gee()
                 
         point = ee.Geometry.Point([float(req.lng), float(req.lat)])
         region = point.buffer(5000).bounds()
@@ -357,7 +368,4 @@ if __name__ == "__main__":
 
     settings = get_settings()
     uvicorn.run(app, host=settings.host, port=settings.port)
-
-if __name__ == "__main__":
-    import uvicorn
     uvicorn.run("local_api:app", host="0.0.0.0", port=8000, reload=True)
