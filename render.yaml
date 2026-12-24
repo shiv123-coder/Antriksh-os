@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: antariksh-os-api
+    runtime: python
+    plan: free
+    rootDir: aether-sar/backend
+    buildCommand: pip install -r requirements-prod.txt
+    startCommand: uvicorn local_api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.8
+      - key: MODEL_WEIGHTS_PATH
+        value: ./weights/aether_sar.onnx
+      - key: MAX_INFER_DIM
+        value: 256
+      - key: GEE_CREDENTIALS_JSON
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+

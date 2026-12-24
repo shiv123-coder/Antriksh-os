@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import {
   CloudRain,
@@ -96,6 +96,35 @@ export default function AetherSarPage() {
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [compareView, setCompareView] = useState(false);
   const [comparePos, setComparePos] = useState(55);
+  const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "waking" | "offline">("checking");
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const wakeTimer = setTimeout(() => {
+      if (active) setBackendStatus("waking");
+    }, 2500);
+    const timeoutTimer = setTimeout(() => controller.abort(), 65000);
+
+    fetch(`${apiUrl}/api/health`, { cache: "no-store", signal: controller.signal })
+      .then((res) => {
+        if (active) setBackendStatus(res.ok ? "online" : "offline");
+      })
+      .catch(() => {
+        if (active) setBackendStatus("offline");
+      })
+      .finally(() => {
+        clearTimeout(wakeTimer);
+        clearTimeout(timeoutTimer);
+      });
+
+    return () => {
+      active = false;
+      clearTimeout(wakeTimer);
+      clearTimeout(timeoutTimer);
+      controller.abort();
+    };
+  }, [apiUrl]);
 
   const numLat = parseFloat(lat) || 18.5204;
   const numLng = parseFloat(lng) || 73.8567;
@@ -279,11 +308,30 @@ export default function AetherSarPage() {
               Radar-guided optical reconstruction via Sentinel-1 VV and Sentinel-2 RGB
             </p>
           </div>
-          {result?.mode && (
-            <span className="text-[12px] font-mono text-[#6b7487]">
-              {result.mode}
-            </span>
-          )}
+          <div className="flex items-center gap-3 text-[12px] font-mono text-[#6b7487]">
+            {result?.mode ? (
+              <span>{result.mode}</span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    backendStatus === "online"
+                      ? "bg-[#16a34a]"
+                      : backendStatus === "offline"
+                      ? "bg-[#dc2626]"
+                      : "bg-[#d97706] animate-pulse"
+                  }`}
+                />
+                {backendStatus === "online"
+                  ? "Backend ready"
+                  : backendStatus === "waking"
+                  ? "Waking cloud backend..."
+                  : backendStatus === "offline"
+                  ? "Local preview mode"
+                  : "Connecting backend..."}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
