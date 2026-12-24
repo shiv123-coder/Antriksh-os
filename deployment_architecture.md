@@ -40,11 +40,20 @@ ANTARIKSH-OS is focused on **AETHER-SAR**, a radar-guided optical cloud removal 
 ---
 
 ## 4. Persistence & Media Storage
-* **Firebase:** Client-side authentication and operator role lookup (`users` collection in Firestore).
-* **Cloudinary CDN:** Stores generated `cloud_free.png` and `uncertainty.png` outputs returned as URLs to the frontend.
+* **Firebase:** Client-side authentication configured with `browserLocalPersistence` (`localStorage` + `sessionStorage` + memory fallback in `frontend/src/lib/firebase.ts`) to prevent `app/idb-set` IndexedDB dropouts, paired with Firestore operator role lookup (`users/{uid}`) and Authorized Domains (`antrikshos.xyz`, `www.antrikshos.xyz`, `antriksh-os.vercel.app`, `localhost`).
+* **Cloudinary CDN:** Stores generated `cloud_free.png` and `uncertainty.png` outputs returned as URLs to the frontend (falls back to inline base64 PNG data URIs in `firebase_service.py` if `CLOUDINARY_URL` is absent or malformed).
 
 ---
 
 ## 5. Web Command Console (`frontend`, `Port 3000`)
 * **Stack:** Next.js 16 (App Router), React 19, Tailwind CSS v4, Leaflet / React Leaflet (`AetherMap`), Three.js / React Three Fiber (`Terrain3D`), `cobe`, and `lucide-react`.
 * **Routes:** `/`, `/register`, `/dashboard`, `/cloud-removal`, `/profile`, `/settings`.
+* **Cold-Start Warmup:** `/cloud-removal` (`page.tsx`) pings `GET ${NEXT_PUBLIC_AETHER_API_URL}/api/health` on mount and shows live status (`Connecting backend...` / `Waking cloud backend...` / `Backend ready` / `Local preview mode`) while Render Free spins up.
+
+---
+
+## 6. Cloud Production Topology (`₹0` / Zero-Card Stack)
+* **Frontend (Vercel Hobby):** Root Directory `frontend`, `NEXT_PUBLIC_AETHER_API_URL=https://antriksh-os-api.onrender.com`, served at **`https://www.antrikshos.xyz`** (`antrikshos.xyz` 308 redirect, fallback **`https://antriksh-os.vercel.app`**).
+* **Custom DNS (`gen.xyz`):** Default nameservers (`ns-usa.topdns.com`, `ns-uk.topdns.com`, `ns-canada.topdns.com`) with `A (@) -> 216.198.79.1` and `CNAME (www) -> f4979a7718cd0871.vercel-dns-017.com`.
+* **Backend (Render Free via `render.yaml`):** `https://antriksh-os-api.onrender.com` (`plan: free`, `512 MB RAM`, Python `3.11.8`, `MAX_INFER_DIM=256`, GEE auth via `GEE_CREDENTIALS_JSON`, zero-PyTorch `requirements-prod.txt`). Sleeps after 15 min idle (~30–45s wake-up).
+* **Portable Container (`aether-sar/backend/Dockerfile`):** `python:3.11-slim` image copying only `app/`, `models/`, `local_api.py`, and `weights/aether_sar.onnx` (protected by `.dockerignore`) for easy migration to Azure Container Apps, Cloud Run, or any Docker host.
