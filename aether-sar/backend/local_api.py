@@ -130,7 +130,18 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
                 return latest.select(bands).sort('system:time_start', False).first()
             return None
 
-        s1 = pick_image(
+        s1_dual = pick_image(
+            'COPERNICUS/S1_GRD',
+            [
+                ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'),
+                ee.Filter.listContains('transmitterReceiverPolarisation', 'VH'),
+                ee.Filter.eq('instrumentMode', 'IW'),
+            ],
+            ['VV', 'VH'],
+            'system:time_start',
+            False,
+        )
+        s1 = s1_dual or pick_image(
             'COPERNICUS/S1_GRD',
             [
                 ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'),
@@ -151,28 +162,20 @@ async def fetch_live(req: FetchLiveRequest, authorization: str = Header(default=
         if s1 is None or s2 is None:
             raise HTTPException(status_code=404, detail="No satellite data found for these coordinates and dates.")
 
-        # SAR: VV band visualized as grayscale
-        sar_url = s1.visualize(bands=['VV'], min=-20, max=0, palette=['000000','ffffff']).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
-        # Optical: true color RGB
-        optical_url = s2.visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
-
-        # Fetch the best historically cloud-free image for crisp reconstruction
-        s2_clear_col = (ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
-                        .filterBounds(point)
-                        .filterDate('2023-01-01', req.date_end)
-                        .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 5))
-                        .select(['B4', 'B3', 'B2'])
-                        .sort('CLOUDY_PIXEL_PERCENTAGE'))
-        clear_url = None
-        if s2_clear_col.limit(1).size().getInfo() > 0:
-            clear_url = s2_clear_col.first().visualize(bands=['B4','B3','B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
+        # UI SAR card uses crisp grayscale VV; DualHeadUNet uses dual-pol [VV, VH] when available
+        sar_url = s1.visualize(bands=['VV'], min=-20, max=0, palette=['000000', 'ffffff']).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
+        sar_model_url = (
+            s1_dual.visualize(bands=['VV', 'VH'], min=-25, max=0).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
+            if s1_dual is not None else sar_url
+        )
+        optical_url = s2.visualize(bands=['B4', 'B3', 'B2'], min=0, max=3000).getThumbURL({'dimensions': '512x512', 'region': region, 'crs': 'EPSG:3857', 'format': 'png'})
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"GEE fetch failed: {e}")
         
     try:
-        result = await run_inference(sar_url=sar_url, optical_url=optical_url, user_id=uid, clear_url=clear_url)
+        result = await run_inference(sar_url=sar_url, optical_url=optical_url, user_id=uid, sar_model_url=sar_model_url)
         return {
             "prediction_id": "mock_id",
             "cloud_free_url": result["cloud_free_url"],
@@ -347,6 +350,13 @@ def root():
 @app.get("/api/health")
 def health_check():
     return {"status": "healthy"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    settings = get_settings()
+    uvicorn.run(app, host=settings.host, port=settings.port)
 
 if __name__ == "__main__":
     import uvicorn
