@@ -125,4 +125,4 @@ Without trained weights, the backend runs a deterministic mock pipeline for deve
 
 ## License
 
-Part of **ANTARIKSH-OS** — academic/research use.
+Licensed under the [Apache License 2.0](../LICENSE). Built and intended for academic and research use.
