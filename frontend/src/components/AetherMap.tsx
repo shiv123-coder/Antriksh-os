@@ -26,6 +26,11 @@ export default function AetherMap({
   const markerRef = useRef<L.CircleMarker | null>(null);
   const ringRef = useRef<L.CircleMarker | null>(null);
   const overlayRef = useRef<L.ImageOverlay | null>(null);
+  const onLocationChangeRef = useRef(onLocationChange);
+
+  useEffect(() => {
+    onLocationChangeRef.current = onLocationChange;
+  }, [onLocationChange]);
 
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
@@ -66,7 +71,7 @@ export default function AetherMap({
       const { lat: clickLat, lng: clickLng } = e.latlng;
       marker.setLatLng([clickLat, clickLng]);
       ring.setLatLng([clickLat, clickLng]);
-      onLocationChange(
+      onLocationChangeRef.current(
         parseFloat(clickLat.toFixed(4)),
         parseFloat(clickLng.toFixed(4))
       );

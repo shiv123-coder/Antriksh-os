@@ -11,7 +11,9 @@ from PIL import Image, ImageEnhance, ImageFilter
 
 def enhance_image_base64(image_bytes: bytes) -> str:
     """Upscale a reconstructed PNG 4x using bicubic resampling, sharpening, and contrast boost."""
-    img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    from app.utils.security import open_safe_rgb_image
+
+    img = open_safe_rgb_image(image_bytes)
     img = ImageEnhance.Color(img).enhance(1.4)
 
     upscaled = img.resize((img.width * 4, img.height * 4), Image.Resampling.BICUBIC)

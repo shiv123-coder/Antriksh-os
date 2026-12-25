@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
+import { auth } from "@/lib/firebase";
 import {
   CloudRain,
   Link2,
@@ -94,9 +95,40 @@ export default function AetherSarPage() {
   const [gpsNote, setGpsNote] = useState("");
   const [enhancedUrl, setEnhancedUrl] = useState<string | null>(null);
   const [isEnhancing, setIsEnhancing] = useState(false);
+  const [enhanceError, setEnhanceError] = useState("");
+  const [pairError, setPairError] = useState("");
   const [compareView, setCompareView] = useState(false);
   const [comparePos, setComparePos] = useState(55);
   const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "waking" | "offline">("checking");
+
+  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) {
+      throw new Error("Authentication required");
+    }
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  const isValidHttpsUrl = (value: string): boolean => {
+    try {
+      return new URL(value.trim()).protocol === "https:";
+    } catch {
+      return false;
+    }
+  };
+
+  const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs = 65000) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -129,10 +161,10 @@ export default function AetherSarPage() {
   const numLat = parseFloat(lat) || 18.5204;
   const numLng = parseFloat(lng) || 73.8567;
 
-  const handleLocationChange = useCallback((newLat: number, newLng: number) => {
+  const handleLocationChange = (newLat: number, newLng: number) => {
     setLat(newLat.toFixed(4));
     setLng(newLng.toFixed(4));
-  }, []);
+  };
 
   const getLiveLocation = () => {
     if (!("geolocation" in navigator)) {
@@ -166,11 +198,34 @@ export default function AetherSarPage() {
   };
 
   const handleFetch = async () => {
+    const parsedLat = parseFloat(lat);
+    const parsedLng = parseFloat(lng);
+    if (
+      !Number.isFinite(parsedLat) ||
+      !Number.isFinite(parsedLng) ||
+      parsedLat < -90 ||
+      parsedLat > 90 ||
+      parsedLng < -180 ||
+      parsedLng > 180 ||
+      dateStart > dateEnd
+    ) {
+      setIsOfflineMock(true);
+      setResult({
+        sar_url: OFFLINE_SAR_PREVIEW,
+        optical_url: OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+        cloud_free_url: OFFLINE_CLOUD_FREE_PREVIEW,
+        mode: "Local preview (Invalid coordinates or date range)",
+      });
+      setShowResults(true);
+      return;
+    }
+
     setIsLoading(true);
     setResult(null);
     setLandAnalysis(null);
     setTerrainData(null);
     setEnhancedUrl(null);
+    setEnhanceError("");
     setShowResults(false);
     setIsOfflineMock(false);
 
@@ -178,27 +233,28 @@ export default function AetherSarPage() {
     setFlyTrigger((prev) => prev + 1);
 
     try {
+      const headers = await getAuthHeaders();
       const payload = {
-        lat: parseFloat(lat),
-        lng: parseFloat(lng),
+        lat: parsedLat,
+        lng: parsedLng,
         date_start: dateStart,
         date_end: dateEnd,
       };
 
       const [res, landRes, terrainRes] = await Promise.all([
-        fetch(`${apiUrl}/api/fetch_live`, {
+        fetchWithTimeout(`${apiUrl}/api/fetch_live`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify(payload),
         }),
-        fetch(`${apiUrl}/api/analyze_land`, {
+        fetchWithTimeout(`${apiUrl}/api/analyze_land`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify(payload),
         }).catch(() => null),
-        fetch(`${apiUrl}/api/fetch_3d`, {
+        fetchWithTimeout(`${apiUrl}/api/fetch_3d`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify(payload),
         }).catch(() => null),
       ]);
@@ -231,28 +287,36 @@ export default function AetherSarPage() {
   };
 
   const handlePairPredict = async () => {
+    setPairError("");
     if (!sarPairUrl || !opticalPairUrl) return;
+    if (!isValidHttpsUrl(sarPairUrl) || !isValidHttpsUrl(opticalPairUrl)) {
+      setPairError("Both SAR and optical URLs must be valid https:// URLs.");
+      return;
+    }
+
     setIsLoading(true);
     setResult(null);
     setLandAnalysis(null);
     setTerrainData(null);
     setEnhancedUrl(null);
+    setEnhanceError("");
     setShowResults(false);
     setIsOfflineMock(false);
 
     const startTime = performance.now();
 
     try {
-      const res = await fetch(`${apiUrl}/api/predict`, {
+      const headers = await getAuthHeaders();
+      const res = await fetchWithTimeout(`${apiUrl}/api/predict`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sar_url: sarPairUrl, optical_url: opticalPairUrl }),
+        headers,
+        body: JSON.stringify({ sar_url: sarPairUrl.trim(), optical_url: opticalPairUrl.trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Inference failed");
       setResult({
-        sar_url: sarPairUrl,
-        optical_url: opticalPairUrl,
+        sar_url: sarPairUrl.trim(),
+        optical_url: opticalPairUrl.trim(),
         cloud_free_url: data.cloud_free_url,
         uncertainty_url: data.uncertainty_url,
         mode: data.mode,
@@ -262,8 +326,8 @@ export default function AetherSarPage() {
     } catch {
       setIsOfflineMock(true);
       setResult({
-        sar_url: sarPairUrl || OFFLINE_SAR_PREVIEW,
-        optical_url: opticalPairUrl || OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+        sar_url: sarPairUrl.trim() || OFFLINE_SAR_PREVIEW,
+        optical_url: opticalPairUrl.trim() || OFFLINE_OPTICAL_CLOUDY_PREVIEW,
         cloud_free_url: OFFLINE_CLOUD_FREE_PREVIEW,
         mode: "Offline preview",
       });
@@ -277,18 +341,25 @@ export default function AetherSarPage() {
   const handleEnhance = async () => {
     if (!result?.cloud_free_url) return;
     setIsEnhancing(true);
+    setEnhanceError("");
     try {
-      const res = await fetch(`${apiUrl}/api/enhance`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image_url: result.cloud_free_url }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setEnhancedUrl(data.enhanced_url);
+      const headers = await getAuthHeaders();
+      const res = await fetchWithTimeout(
+        `${apiUrl}/api/enhance`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ image_url: result.cloud_free_url }),
+        },
+        45000
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Upscale failed");
       }
-    } catch (e) {
-      console.error(e);
+      setEnhancedUrl(data.enhanced_url);
+    } catch (err) {
+      setEnhanceError(err instanceof Error ? err.message : "Image upscale failed");
     } finally {
       setIsEnhancing(false);
     }
@@ -484,6 +555,7 @@ export default function AetherSarPage() {
                       className="w-full h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
                     />
                   </div>
+                  {pairError && <p className="text-[12px] text-[#dc2626]">{pairError}</p>}
                   <button
                     type="button"
                     onClick={handlePairPredict}
@@ -603,6 +675,12 @@ export default function AetherSarPage() {
                     </button>
                   </div>
                 </div>
+
+                {enhanceError && (
+                  <div className="px-3.5 py-2 rounded-lg bg-red-50 border border-red-200 text-[12px] text-[#dc2626]">
+                    {enhanceError}
+                  </div>
+                )}
 
                 {compareView ? (
                   <div className="space-y-3">

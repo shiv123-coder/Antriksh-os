@@ -6,19 +6,20 @@ import Link from "next/link";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { formatAuthError } from "@/lib/authError";
 import { BrandMark } from "@/components/BrandMark";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 
-const ROLES = [
-  {
-    value: "COMMANDER",
-    title: "HQ commander",
-    scope: "Full console access: SAR cloud removal, uncertainty maps, and 3D terrain",
-  },
+const PROVISIONED_ROLES = [
   {
     value: "ANALYST",
-    title: "EO analyst",
-    scope: "Live Sentinel-1/2 scene inspection and land-cover analysis",
+    title: "EO analyst (default clearance)",
+    scope: "Live Sentinel-1/2 cloud removal, uncertainty maps, and 3D terrain inspection",
+  },
+  {
+    value: "COMMANDER",
+    title: "HQ commander (admin-provisioned)",
+    scope: "Elevated console operations granted exclusively by system administrators",
   },
 ];
 
@@ -28,7 +29,6 @@ export default function Register() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("COMMANDER");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -38,20 +38,26 @@ export default function Register() {
     setIsSubmitting(true);
 
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const trimmedName = name.trim();
+      const trimmedEmail = email.trim();
+      if (!trimmedName) {
+        setError("Please enter your full name.");
+        return;
+      }
+
+      const userCredential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
       const user = userCredential.user;
 
       await setDoc(doc(db, "users", user.uid), {
-        name,
-        email,
-        role,
+        name: trimmedName,
+        email: user.email || trimmedEmail.toLowerCase(),
+        role: "ANALYST",
         createdAt: new Date().toISOString(),
       });
 
       router.replace("/dashboard");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to register";
-      setError(msg);
+      setError(formatAuthError(err, "Unable to create account. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -78,16 +84,16 @@ export default function Register() {
               Request console clearance
             </h1>
             <p className="text-[17px] leading-[1.55] text-[#4b5565] max-w-[34rem]">
-              Choose the operational role matching your station. Permissions control which telemetry modules appear in your console sidebar.
+              New accounts start with standard EO analyst clearance. Administrative elevations are assigned server-side after verification.
             </p>
           </div>
 
           <div className="bg-[#ffffff] rounded-2xl border border-[var(--hairline)] divide-y divide-[var(--hairline)]">
-            {ROLES.map((item) => (
+            {PROVISIONED_ROLES.map((item) => (
               <div key={item.value} className="p-4 flex items-start gap-3">
                 <ShieldCheck
                   className={`w-4 h-4 mt-0.5 shrink-0 ${
-                    role === item.value ? "text-[#0066cc]" : "text-[#6b7487]"
+                    item.value === "ANALYST" ? "text-[#0066cc]" : "text-[#6b7487]"
                   }`}
                   strokeWidth={1.5}
                 />
@@ -131,6 +137,7 @@ export default function Register() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
+                  maxLength={100}
                   placeholder="Dr. Rajesh Kumar"
                   className="w-full h-11 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3.5 text-[14px] text-[#111827] placeholder-[#6b7487] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff] transition-colors"
                 />
@@ -167,28 +174,10 @@ export default function Register() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={6}
-                  placeholder="Minimum 6 characters"
+                  minLength={8}
+                  placeholder="Minimum 8 characters"
                   className="w-full h-11 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3.5 text-[14px] text-[#111827] placeholder-[#6b7487] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff] transition-colors"
                 />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="reg-role"
-                  className="block text-[13px] font-medium text-[#111827] mb-1.5"
-                >
-                  Clearance role
-                </label>
-                <select
-                  id="reg-role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="w-full h-11 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3.5 text-[14px] text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff] transition-colors"
-                >
-                  <option value="COMMANDER">HQ commander (full access)</option>
-                  <option value="ANALYST">EO analyst (cloud removal &amp; terrain)</option>
-                </select>
               </div>
 
               <button

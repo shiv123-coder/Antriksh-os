@@ -13,7 +13,7 @@ def export_model():
         print(f"Error: {weights_path} not found!")
         return
 
-    checkpoint = torch.load(weights_path, map_location="cpu", weights_only=False)
+    checkpoint = torch.load(weights_path, map_location="cpu", weights_only=True)
     if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
         model.load_state_dict(checkpoint["model_state_dict"])
     elif isinstance(checkpoint, dict) and "model_state" in checkpoint:

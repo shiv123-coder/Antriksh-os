@@ -11,39 +11,20 @@ load_dotenv()
 
 import gradio as gr
 import spaces
-from firebase_admin import auth, credentials
-import firebase_admin
 
 # Suppress loggers that might cause Unicode errors during ZeroGPU allocation
 logging.getLogger('spaces').setLevel(logging.ERROR)
 logging.getLogger('gradio').setLevel(logging.ERROR)
 
+from app.auth.firebase_auth import verify_raw_token
 from app.config import get_settings
 from app.services.inference_service import run_inference
 from app.services.firebase_service import log_prediction, log_system_event
 
-_firebase_initialized = False
-
-def ensure_firebase():
-    global _firebase_initialized
-    if _firebase_initialized:
-        return
-    settings = get_settings()
-    if not firebase_admin._apps:
-        if settings.firebase_credentials_json:
-            cred_dict = json.loads(settings.firebase_credentials_json)
-            cred = credentials.Certificate(cred_dict)
-        else:
-            cred_path = settings.firebase_credentials_path
-            if not os.path.exists(cred_path) and os.path.exists(f"/etc/secrets/{os.path.basename(cred_path)}"):
-                cred_path = f"/etc/secrets/{os.path.basename(cred_path)}"
-            cred = credentials.Certificate(cred_path)
-        firebase_admin.initialize_app(cred)
-    _firebase_initialized = True
 
 def verify_token(token: str):
-    # AUTHENTICATION DISABLED FOR LOCAL TESTING
-    return "test_developer_uid", "developer@antriksh.os"
+    user = verify_raw_token(token)
+    return user.uid, user.email or ""
 
 @spaces.GPU
 def predict_gpu(sar_url: str, optical_url: str, uid: str) -> dict:
@@ -53,11 +34,11 @@ def predict_gpu(sar_url: str, optical_url: str, uid: str) -> dict:
 def predict(sar_url: str, optical_url: str, token: str):
     try:
         uid, email = verify_token(token)
-    except Exception as e:
-        return json.dumps({"error": f"Authentication failed: {e}"})
-        
+    except Exception:
+        return json.dumps({"error": "Authentication failed"})
+
     log_system_event("info", f"Prediction started for user {uid}", {"email": email})
-    
+
     try:
         result = predict_gpu(sar_url, optical_url, uid)
         record = {
@@ -73,23 +54,27 @@ def predict(sar_url: str, optical_url: str, token: str):
         }
         prediction_id = log_prediction(record)
         log_system_event("info", f"Prediction completed: {prediction_id}", {"user_id": uid})
-        
+
         return json.dumps({
             "prediction_id": str(prediction_id),
             "cloud_free_url": result["cloud_free_url"],
             "uncertainty_url": result["uncertainty_url"],
             "run_id": result["run_id"],
-            "mode": result["mode"]
+            "mode": result["mode"],
         })
-    except Exception as e:
-        log_system_event("error", f"Prediction failed: {e}", {"user_id": uid})
-        return json.dumps({"error": f"Inference failed: {e}"})
+    except Exception:
+        logging.exception("Gradio prediction failed")
+        log_system_event("error", "Prediction failed", {"user_id": uid})
+        return json.dumps({"error": "Inference failed"})
 
 def fetch_live(lat: float, lng: float, date_start: str, date_end: str, token: str):
     try:
         uid, email = verify_token(token)
-    except Exception as e:
-        return json.dumps({"error": f"Authentication failed: {e}"})
+    except Exception:
+        return json.dumps({"error": "Authentication failed"})
+
+    if not (-90.0 <= float(lat) <= 90.0 and -180.0 <= float(lng) <= 180.0):
+        return json.dumps({"error": "Coordinates out of range"})
         
     log_system_event("info", f"Live GEE fetch started for user {uid} at ({lat}, {lng})", {"email": email})
     
@@ -97,12 +82,8 @@ def fetch_live(lat: float, lng: float, date_start: str, date_end: str, token: st
     settings = get_settings()
     try:
         if not ee.data.is_initialized():
-            if os.environ.get("GEE_CREDENTIALS_JSON"):
-                import tempfile
-                with tempfile.NamedTemporaryFile(mode="w", delete=False, suffix=".json") as f:
-                    f.write(os.environ.get("GEE_CREDENTIALS_JSON"))
-                    gee_path = f.name
-                ee.Initialize(ee.ServiceAccountCredentials('', key_file=gee_path))
+            if settings.gee_credentials_json:
+                ee.Initialize(ee.ServiceAccountCredentials('', key_data=settings.gee_credentials_json))
             elif os.path.exists(settings.gee_credentials_path):
                 ee.Initialize(ee.ServiceAccountCredentials('', key_file=settings.gee_credentials_path))
             else:
@@ -117,9 +98,10 @@ def fetch_live(lat: float, lng: float, date_start: str, date_end: str, token: st
             
         sar_url = s1.visualize(min=-25, max=0).getThumbURL({'dimensions': 256, 'region': point.buffer(2000).bounds()})
         optical_url = s2.visualize(min=0, max=3000).getThumbURL({'dimensions': 256, 'region': point.buffer(2000).bounds()})
-    except Exception as e:
-        return json.dumps({"error": f"GEE fetch failed: {e}"})
-        
+    except Exception:
+        logging.exception("Gradio GEE fetch failed")
+        return json.dumps({"error": "GEE fetch failed"})
+
     try:
         result = predict_gpu(sar_url, optical_url, uid)
         record = {
@@ -139,36 +121,41 @@ def fetch_live(lat: float, lng: float, date_start: str, date_end: str, token: st
             "cloud_free_url": result["cloud_free_url"],
             "uncertainty_url": result["uncertainty_url"],
             "run_id": result["run_id"],
-            "mode": record["mode"]
+            "mode": record["mode"],
         })
-    except Exception as e:
-        return json.dumps({"error": f"Inference failed: {e}"})
+    except Exception:
+        logging.exception("Gradio live inference failed")
+        return json.dumps({"error": "Inference failed"})
+
 
 def upload_image(file_path: str, token: str):
     try:
-        uid, email = verify_token(token)
-    except Exception as e:
-        return json.dumps({"error": f"Authentication failed: {e}"})
-        
+        uid, _ = verify_token(token)
+    except Exception:
+        return json.dumps({"error": "Authentication failed"})
+
     import cloudinary.uploader
     try:
         response = cloudinary.uploader.upload(
             file_path,
             folder=f"aether-sar/uploads/{uid}",
-            resource_type="image"
+            resource_type="image",
         )
         return json.dumps({"url": response.get("secure_url")})
-    except Exception as exc:
-        return json.dumps({"error": f"Cloudinary upload failed: {exc}"})
+    except Exception:
+        logging.exception("Gradio Cloudinary upload failed")
+        return json.dumps({"error": "Upload failed"})
+
 
 def get_history(limit: float, token: str):
     try:
-        uid, email = verify_token(token)
-    except Exception as e:
-        return json.dumps({"error": f"Authentication failed: {e}"})
-        
+        uid, _ = verify_token(token)
+    except Exception:
+        return json.dumps({"error": "Authentication failed"})
+
     from app.services.firebase_service import get_user_predictions
-    items = get_user_predictions(uid, limit=int(limit))
+    bounded_limit = max(1, min(int(limit or 20), 100))
+    items = get_user_predictions(uid, limit=bounded_limit)
     return json.dumps({"predictions": items})
 
 with gr.Blocks() as demo:
@@ -206,4 +193,4 @@ with gr.Blocks() as demo:
         hist_btn.click(get_history, inputs=[limit_in, htoken_in], outputs=[hist_out], api_name="get_history")
 
 if __name__ == '__main__':
-    demo.launch(share=True)
+    demo.launch(share=False)

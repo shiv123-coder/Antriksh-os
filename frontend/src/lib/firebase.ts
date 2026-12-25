@@ -10,13 +10,13 @@ import {
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCe384ZsfhlpP-EkdY6jLpJzclwXbsVInw",
-  authDomain: "antariksh-os.firebaseapp.com",
-  projectId: "antariksh-os",
-  storageBucket: "antariksh-os.firebasestorage.app",
-  messagingSenderId: "1064216434484",
-  appId: "1:1064216434484:web:07630d9f7339698402b761",
-  measurementId: "G-3JVV277FEC",
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyCe384ZsfhlpP-EkdY6jLpJzclwXbsVInw",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "antariksh-os.firebaseapp.com",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "antariksh-os",
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "antariksh-os.firebasestorage.app",
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "1064216434484",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:1064216434484:web:07630d9f7339698402b761",
+  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-3JVV277FEC",
 };
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();

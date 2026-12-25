@@ -3,6 +3,12 @@
 *.zip
 .agents/
 .env
+.env.*
+!.env.example
+firebase-service-account.json
+*gee*.json
+aether-sar-gee-*.json
+*.pem
 
 # Aether-SAR GAN Backups
 *_GAN_BACKUP.*

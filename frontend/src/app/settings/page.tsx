@@ -1,12 +1,42 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { SystemRequirements } from "@/components/SystemRequirements";
 import { Wifi, Monitor, Lock, Shield, HardDrive } from "lucide-react";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { formatAuthError } from "@/lib/authError";
 import { useAuth } from "@/context/AuthContext";
+
+const PREFS_EVENT = "antariksh-prefs-change";
+
+function subscribePrefs(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(PREFS_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(PREFS_EVENT, onStoreChange);
+  };
+}
+
+function useBooleanPref(key: string, defaultValue: boolean): [boolean, (next: boolean) => void] {
+  const value = useSyncExternalStore(
+    subscribePrefs,
+    () => {
+      const stored = localStorage.getItem(key);
+      return stored === null ? defaultValue : stored === "true";
+    },
+    () => defaultValue
+  );
+
+  const setValue = (next: boolean) => {
+    localStorage.setItem(key, String(next));
+    window.dispatchEvent(new Event(PREFS_EVENT));
+  };
+
+  return [value, setValue];
+}
 
 function Switch({
   checked,
@@ -39,38 +69,19 @@ function Switch({
 
 export default function SettingsPage() {
   const { user } = useAuth();
-  const [notifications, setNotifications] = useState(true);
-  const [autoSync, setAutoSync] = useState(true);
-  const [dataCollection, setDataCollection] = useState(false);
-  const [highContrast, setHighContrast] = useState(false);
+  const [notifications, setNotifications] = useBooleanPref("antariksh_notifications", true);
+  const [autoSync, setAutoSync] = useBooleanPref("antariksh_auto_sync", true);
+  const [dataCollection, setDataCollection] = useBooleanPref("antariksh_diagnostics", false);
+  const [highContrast, setHighContrast] = useBooleanPref("antariksh_high_contrast", false);
   const [statusMessage, setStatusMessage] = useState("");
-
-  useEffect(() => {
-    setHighContrast(localStorage.getItem("antariksh_high_contrast") === "true");
-    const savedSync = localStorage.getItem("antariksh_auto_sync");
-    if (savedSync !== null) setAutoSync(savedSync === "true");
-    const savedNotify = localStorage.getItem("antariksh_notifications");
-    if (savedNotify !== null) setNotifications(savedNotify === "true");
-  }, []);
 
   const toggleHighContrast = (next: boolean) => {
     setHighContrast(next);
-    localStorage.setItem("antariksh_high_contrast", String(next));
     if (next) {
       document.documentElement.dataset.contrast = "high";
     } else {
       delete document.documentElement.dataset.contrast;
     }
-  };
-
-  const toggleAutoSync = (next: boolean) => {
-    setAutoSync(next);
-    localStorage.setItem("antariksh_auto_sync", String(next));
-  };
-
-  const toggleNotifications = (next: boolean) => {
-    setNotifications(next);
-    localStorage.setItem("antariksh_notifications", String(next));
   };
 
   const handleResetPassword = async () => {
@@ -79,7 +90,7 @@ export default function SettingsPage() {
       await sendPasswordResetEmail(auth, user.email);
       setStatusMessage(`Password reset link sent to ${user.email}`);
     } catch (err: unknown) {
-      setStatusMessage(err instanceof Error ? err.message : "Could not send reset email");
+      setStatusMessage(formatAuthError(err, "Could not send password reset email."));
     }
   };
 
@@ -87,10 +98,9 @@ export default function SettingsPage() {
     localStorage.removeItem("antariksh_auto_sync");
     localStorage.removeItem("antariksh_notifications");
     localStorage.removeItem("antariksh_high_contrast");
+    localStorage.removeItem("antariksh_diagnostics");
     delete document.documentElement.dataset.contrast;
-    setHighContrast(false);
-    setAutoSync(true);
-    setNotifications(true);
+    window.dispatchEvent(new Event(PREFS_EVENT));
     setStatusMessage("Local console preferences reset");
   };
 
@@ -126,7 +136,7 @@ export default function SettingsPage() {
                       Automatically query updated Sentinel scenes on workspace open
                     </p>
                   </div>
-                  <Switch checked={autoSync} onChange={toggleAutoSync} label="Satellite auto-sync" />
+                  <Switch checked={autoSync} onChange={setAutoSync} label="Satellite auto-sync" />
                 </div>
 
                 <div className="pt-4 flex items-center justify-between gap-4">
@@ -138,7 +148,7 @@ export default function SettingsPage() {
                   </div>
                   <Switch
                     checked={notifications}
-                    onChange={toggleNotifications}
+                    onChange={setNotifications}
                     label="Alert notifications"
                   />
                 </div>
