@@ -44,10 +44,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, []);
 
   useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
-  useEffect(() => {
     if (!loading && !user) {
       router.replace("/");
     }
@@ -83,7 +79,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const operatorName =
     user.displayName || (role === "COMMANDER" ? "Mission Control" : ROLE_LABELS[role] || "Operator");
 
-  const navContent = (collapsed: boolean) => (
+  const navContent = (collapsed: boolean, onNavigate?: () => void) => (
     <>
       <div className="flex-1 overflow-y-auto px-3 py-4">
         {!collapsed && (
@@ -97,6 +93,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Link
                 key={item.id}
                 href={item.href}
+                onClick={onNavigate}
                 title={collapsed ? item.label : undefined}
                 className={`relative flex items-center gap-2.5 h-9 px-3 rounded-lg text-[14px] transition-colors ${
                   isActive
@@ -126,6 +123,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="p-3 border-t border-[var(--hairline)] space-y-1">
         <Link
           href="/settings"
+          onClick={onNavigate}
           title={collapsed ? "Settings" : undefined}
           className={`flex items-center gap-2.5 h-9 px-3 rounded-lg text-[14px] transition-colors ${
             pathname === "/settings"
@@ -144,6 +142,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <Link
           href="/profile"
+          onClick={onNavigate}
           title={collapsed ? "Profile" : undefined}
           className={`flex items-center gap-2.5 h-9 px-3 rounded-lg text-[14px] transition-colors ${
             pathname === "/profile"
@@ -208,7 +207,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           />
           <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#ffffff] border-r border-[var(--hairline)] flex flex-col shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
             <div className="h-14 flex items-center justify-between px-4 border-b border-[var(--hairline)]">
-              <Link href="/dashboard">
+              <Link href="/dashboard" onClick={() => setMobileOpen(false)}>
                 <BrandMark />
               </Link>
               <button
@@ -220,7 +219,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
-            {navContent(false)}
+            {navContent(false, () => setMobileOpen(false))}
           </aside>
         </div>
       )}

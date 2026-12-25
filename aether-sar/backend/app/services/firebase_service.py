@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import base64
 import io
+import logging
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
 import numpy as np
 from firebase_admin import firestore, storage
 from PIL import Image
 
 from app.auth.firebase_auth import _ensure_firebase
+from app.config import get_settings
+from app.utils.security import fetch_safe_image_bytes, open_safe_rgb_image
 
 
 def _db():
@@ -26,10 +30,9 @@ def _bucket():
 
 
 async def download_image(url: str) -> np.ndarray:
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-    image = Image.open(io.BytesIO(response.content)).convert("RGB")
+    settings = get_settings()
+    image_bytes = await fetch_safe_image_bytes(url, max_bytes=settings.max_image_bytes)
+    image = open_safe_rgb_image(image_bytes)
     arr = np.array(image, dtype=np.float32) / 255.0
     return arr
 
@@ -46,28 +49,26 @@ def upload_image_array(arr: np.ndarray, path_prefix: str, filename: str) -> str:
     img.save(buffer, format="PNG")
     png_bytes = buffer.getvalue()
 
-    import logging
-    import os
-    cloudinary_url = os.environ.get("CLOUDINARY_URL", "").strip().strip('"').strip("'")
+    raw_cloudinary_url = get_settings().cloudinary_url or os.environ.get("CLOUDINARY_URL", "")
+    cloudinary_url = raw_cloudinary_url.strip().strip('"').strip("'")
     if cloudinary_url.startswith("cloudinary://"):
         try:
-            os.environ["CLOUDINARY_URL"] = cloudinary_url
             import cloudinary
             import cloudinary.uploader
+
             cloudinary.config(cloudinary_url=cloudinary_url)
             response = cloudinary.uploader.upload(
                 png_bytes,
                 folder=path_prefix,
-                public_id=filename.replace('.png', ''),
+                public_id=filename.replace(".png", ""),
                 resource_type="image",
-                format="png"
+                format="png",
             )
             if response and response.get("secure_url"):
                 return response["secure_url"]
         except Exception as exc:
-            logging.warning(f"Cloudinary upload failed, falling back to inline PNG: {exc}")
+            logging.warning("Cloudinary upload failed, falling back to inline PNG: %s", exc)
 
-    import base64
     return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
 
 

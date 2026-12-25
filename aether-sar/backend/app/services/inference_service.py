@@ -75,7 +75,7 @@ def _load_torch_model():
     try:
         logging.info(f"Loading DualHeadUNet weights from {pt_path} on {device}...")
         model = DualHeadUNet(in_channels=6)
-        checkpoint = torch.load(pt_path, map_location=device, weights_only=False)
+        checkpoint = torch.load(pt_path, map_location=device, weights_only=True)
         if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
             model.load_state_dict(checkpoint["model_state_dict"])
         elif isinstance(checkpoint, dict) and "model_state" in checkpoint:
@@ -151,23 +151,18 @@ def _mock_forward(sar: np.ndarray, optical: np.ndarray, clear_optical: np.ndarra
         mean_cf = np.mean(cloud_free, axis=(0, 1), keepdims=True)
         cloud_free = (cloud_free - mean_cf) * 1.15 + mean_cf
 
-    uncertainty = cloud_mask.squeeze(-1) * 0.85 + np.random.uniform(0.0, 0.1, size=cloud_mask.shape[:2])
+    rng = np.random.default_rng(42)
+    uncertainty = cloud_mask.squeeze(-1) * 0.85 + rng.uniform(0.0, 0.1, size=cloud_mask.shape[:2])
     return np.clip(cloud_free, 0, 1), np.clip(uncertainty, 0, 1)
 
 
-async def run_inference(
-    sar_url: str,
-    optical_url: str,
-    user_id: str,
-    clear_url: str | None = None,
-    sar_model_url: str | None = None,
-) -> dict[str, str]:
-    sar = await download_image(sar_model_url or sar_url)
-    optical = await download_image(optical_url)
-
-    run_id = str(uuid.uuid4())[:8]
-    prefix = f"aether-sar/outputs/{user_id}/{run_id}"
-
+def _run_model_and_upload(
+    sar: np.ndarray,
+    optical: np.ndarray,
+    clear_optical: np.ndarray | None,
+    prefix: str,
+) -> tuple[str, str, bool]:
+    """Run ONNX/PyTorch/mock inference and upload outputs (CPU/sync bound)."""
     used_model = False
     session = _load_onnx_session()
 
@@ -215,12 +210,37 @@ async def run_inference(
                 logging.warning(f"PyTorch fallback inference failed, falling back to mock blend: {err}")
 
     if not used_model:
-        clear_optical = await download_image(clear_url) if clear_url else None
         cloud_free, uncertainty = _mock_forward(sar, optical, clear_optical)
 
     uncertainty_rgb = uncertainty_to_rgb(uncertainty)
     cloud_free_url = upload_image_array(cloud_free, prefix, "cloud_free.png")
     uncertainty_url = upload_image_array(uncertainty_rgb, prefix, "uncertainty.png")
+    return cloud_free_url, uncertainty_url, used_model
+
+
+async def run_inference(
+    sar_url: str,
+    optical_url: str,
+    user_id: str,
+    clear_url: str | None = None,
+    sar_model_url: str | None = None,
+) -> dict[str, str]:
+    import anyio
+
+    sar = await download_image(sar_model_url or sar_url)
+    optical = await download_image(optical_url)
+    clear_optical = await download_image(clear_url) if clear_url else None
+
+    run_id = str(uuid.uuid4())[:8]
+    prefix = f"aether-sar/outputs/{user_id}/{run_id}"
+
+    cloud_free_url, uncertainty_url, used_model = await anyio.to_thread.run_sync(
+        _run_model_and_upload,
+        sar,
+        optical,
+        clear_optical,
+        prefix,
+    )
 
     return {
         "cloud_free_url": cloud_free_url,

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { formatAuthError } from "@/lib/authError";
 import { useAuth } from "@/context/AuthContext";
 import { BrandMark } from "@/components/BrandMark";
 import { Satellite, Activity, Layers, ArrowRight } from "lucide-react";
@@ -67,8 +68,7 @@ export default function Home() {
       await signInWithEmailAndPassword(auth, email, password);
       router.replace("/dashboard");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to sign in";
-      setError(msg);
+      setError(formatAuthError(err, "Unable to sign in. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -212,6 +212,7 @@ export default function Home() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  minLength={6}
                   placeholder="Enter password"
                   className="w-full h-11 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3.5 text-[14px] text-[#111827] placeholder-[#6b7487] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff] transition-colors"
                 />

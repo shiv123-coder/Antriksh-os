@@ -41,7 +41,19 @@ def main():
             folder_path=".",
             repo_id=space_name,
             repo_type="space",
-            ignore_patterns=["__pycache__/*", ".venv/*", "scripts/*", "*.ipynb", "deploy_to_hf.py", ".python-version", ".env"]
+            ignore_patterns=[
+                "__pycache__/*",
+                ".venv/*",
+                "scripts/*",
+                "*.ipynb",
+                "deploy_to_hf.py",
+                ".python-version",
+                ".env*",
+                "*.json",
+                "*.pem",
+                ".gradio/*",
+                "data/*",
+            ]
         )
         print("\n✅ Upload Complete! Your AETHER-SAR backend is now live on Hugging Face!")
         print(f"URL: https://huggingface.co/spaces/{space_name}")
