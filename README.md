@@ -1,5 +1,7 @@
 # ANTARIKSH-OS — AETHER-SAR
 
+![ANTARIKSH-OS AETHER-SAR — Sentinel-1 SAR, Cloudy Sentinel-2 Optical, DualHeadUNet ONNX Cloud-Free Output, and Epistemic Uncertainty](docs/aether-sar-preview.png)
+
 ANTARIKSH-OS (**AETHER-SAR**) is an Earth observation platform performing radar-guided optical cloud removal with epistemic uncertainty mapping, NDVI/NDWI land-cover classification, and NASA SRTM 3D terrain reconstruction.
 
 ## Live Production Deployment (`₹0` Cloud Stack)
