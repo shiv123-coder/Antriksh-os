@@ -164,6 +164,7 @@ class SecurityTests(unittest.TestCase):
             "https://example.com/sar2.png",
             "https://example.com/opt.png",
             "https://example.com/cld.png",
+            "https://example.com/prior.png",
         )
         mock_infer = {
             "run_id": "run-123",

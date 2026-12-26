@@ -167,16 +167,51 @@ def _prepare_cloud_gate(mask_rgb: np.ndarray, target_hw: tuple[int, int]) -> np.
     return np.clip(np.asarray(feathered, dtype=np.float32) / 255.0, 0.0, 1.0)
 
 
-def _fuse_with_clear_optical(pred_rgb: np.ndarray, optical: np.ndarray, cloud_mask: np.ndarray) -> np.ndarray:
-    """Preserve crisp clear-sky optical pixels while smoothly blending color-aligned radar infill."""
+def _sharpen_cloud_infill(image: np.ndarray, cloud_mask: np.ndarray) -> np.ndarray:
+    """Apply subtle unsharp contrast strictly inside radar-reconstructed patches."""
+    pil_img = Image.fromarray((np.clip(image, 0.0, 1.0) * 255.0).astype(np.uint8), mode="RGB")
+    sharp = np.asarray(
+        pil_img.filter(ImageFilter.UnsharpMask(radius=1.1, percent=135, threshold=2)),
+        dtype=np.float32,
+    ) / 255.0
+    w = np.clip(cloud_mask * 0.8, 0.0, 0.8)[..., np.newaxis]
+    return np.clip((1.0 - w) * image + w * sharp, 0.0, 1.0)
+
+
+def _fuse_with_clear_optical(
+    pred_rgb: np.ndarray,
+    optical: np.ndarray,
+    cloud_mask: np.ndarray,
+    sar: np.ndarray | None = None,
+    clear_optical: np.ndarray | None = None,
+) -> np.ndarray:
+    """Preserve crisp clear-sky pixels and fuse SAR-modulated multi-temporal infill into clouds."""
     clear = cloud_mask < 0.15
     matched = pred_rgb.copy()
-    if float(clear.mean()) >= 0.12:
+    ref_img = optical if float(clear.mean()) >= 0.12 else clear_optical
+    ref_mask = clear if float(clear.mean()) >= 0.12 else np.ones(cloud_mask.shape, dtype=bool)
+    if ref_img is not None:
         for c in range(3):
-            shift = float(np.median(optical[..., c][clear]) - np.median(pred_rgb[..., c][clear]))
-            matched[..., c] = np.clip(pred_rgb[..., c] + 0.65 * shift, 0.0, 1.0)
+            shift = float(np.median(ref_img[..., c][ref_mask]) - np.median(pred_rgb[..., c][ref_mask]))
+            matched[..., c] = np.clip(pred_rgb[..., c] + 0.7 * shift, 0.0, 1.0)
+
+    infill = matched
+    if clear_optical is not None:
+        prior_pil = Image.fromarray((np.clip(clear_optical, 0.0, 1.0) * 255.0).astype(np.uint8), mode="RGB")
+        prior_low = np.asarray(prior_pil.filter(ImageFilter.GaussianBlur(radius=2.5)), dtype=np.float32) / 255.0
+        prior_detail = clear_optical - prior_low
+
+        sar_mod = 1.0
+        if sar is not None:
+            sar_vv = sar[..., 0]
+            sar_gain = sar_vv / max(float(np.median(sar_vv)), 0.15)
+            sar_mod = np.clip(0.75 + 0.25 * sar_gain, 0.65, 1.25)[..., np.newaxis]
+
+        infill = np.clip((0.35 * matched + 0.65 * clear_optical) * sar_mod + 0.55 * prior_detail, 0.0, 1.0)
+
     alpha = cloud_mask[..., np.newaxis]
-    return np.clip((1.0 - alpha) * optical + alpha * matched, 0.0, 1.0)
+    fused = np.clip((1.0 - alpha) * optical + alpha * infill, 0.0, 1.0)
+    return _sharpen_cloud_infill(fused, cloud_mask)
 
 
 def _run_model_and_upload(
@@ -200,7 +235,9 @@ def _run_model_and_upload(
 
             cloud_free = np.clip(pred_rgb_hwc, 0.0, 1.0)
             if cloud_mask is not None:
-                cloud_free = _fuse_with_clear_optical(cloud_free, optical, cloud_mask)
+                cloud_free = _fuse_with_clear_optical(
+                    cloud_free, optical, cloud_mask, sar=sar, clear_optical=clear_optical
+                )
             unc_map = pred_unc_hwc.mean(axis=-1)
             u_lo = float(np.percentile(unc_map, 1.0))
             u_hi = float(np.percentile(unc_map, 99.5))
@@ -228,7 +265,9 @@ def _run_model_and_upload(
 
                 cloud_free = np.clip(pred_rgb.squeeze(0).permute(1, 2, 0).cpu().numpy(), 0.0, 1.0)
                 if cloud_mask is not None:
-                    cloud_free = _fuse_with_clear_optical(cloud_free, optical, cloud_mask)
+                    cloud_free = _fuse_with_clear_optical(
+                        cloud_free, optical, cloud_mask, sar=sar, clear_optical=clear_optical
+                    )
                 unc_map = pred_uncertainty.squeeze(0).mean(dim=0).cpu().numpy()
                 u_lo = float(np.percentile(unc_map, 1.0))
                 u_hi = float(np.percentile(unc_map, 99.5))
@@ -278,8 +317,9 @@ async def run_inference(
         res = fetched[idx]
         idx += 1
         if isinstance(res, Exception):
-            raise res
-        clear_optical = res
+            logging.warning(f"Seasonal clear prior download skipped: {res}")
+        else:
+            clear_optical = res
 
     cloud_mask = None
     if cloud_mask_url:

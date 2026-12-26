@@ -134,7 +134,7 @@ def _fetch_live_scenes_sync(
     date_end: str,
     prefer_cloudy: bool = False,
     radius_m: int = 5000,
-) -> tuple[str, str, str, str]:
+) -> tuple[str, str, str, str, str | None]:
     import ee
 
     ensure_gee()
@@ -207,19 +207,11 @@ def _fetch_live_scenes_sync(
             detail="No satellite data found for these coordinates and dates.",
         )
 
-    sar_url = s1.visualize(bands=["VV"], min=-20, max=0, palette=["000000", "ffffff"]).getThumbURL(
-        {"dimensions": "512x512", "region": region, "crs": "EPSG:3857", "format": "png"}
-    )
-    sar_model_url = (
-        s1_dual.visualize(bands=["VV", "VH"], min=-25, max=0).getThumbURL(
-            {"dimensions": "512x512", "region": region, "crs": "EPSG:3857", "format": "png"}
-        )
-        if s1_dual is not None
-        else sar_url
-    )
-    optical_url = s2.visualize(bands=["B4", "B3", "B2"], min=0, max=3000).getThumbURL(
-        {"dimensions": "512x512", "region": region, "crs": "EPSG:3857", "format": "png"}
-    )
+    from concurrent.futures import ThreadPoolExecutor
+
+    thumb_params = {"dimensions": "512x512", "region": region, "crs": "EPSG:3857", "format": "png"}
+    mask_params = {"dimensions": "384x384", "region": region, "crs": "EPSG:3857", "format": "png"}
+
     scl = s2.select("SCL")
     cloud_prob = (
         s2.select("MSK_CLDPRB")
@@ -227,10 +219,68 @@ def _fetch_live_scenes_sync(
         .max(scl.eq(8).Or(scl.eq(9)).Or(scl.eq(10)).toFloat().multiply(0.85))
         .max(scl.eq(3).toFloat().multiply(0.65))
     )
-    cloud_mask_url = cloud_prob.visualize(min=0, max=1, palette=["000000", "ffffff"]).getThumbURL(
-        {"dimensions": "384x384", "region": region, "crs": "EPSG:3857", "format": "png"}
-    )
-    return sar_url, sar_model_url, optical_url, cloud_mask_url
+
+    def fetch_clear_prior_url() -> str | None:
+        try:
+            from datetime import timedelta
+
+            prior_start = (date.fromisoformat(date_end) - timedelta(days=240)).isoformat()
+
+            def mask_s2_clouds(img):
+                img_scl = img.select("SCL")
+                clear = img.select("MSK_CLDPRB").lt(20).And(img_scl.neq(3)).And(img_scl.lt(8))
+                return img.select(["B4", "B3", "B2"]).updateMask(clear)
+
+            base_prior = (
+                ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
+                .filterBounds(point)
+                .filterDate(prior_start, date_end)
+            )
+            crisp_col = base_prior.filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 10)).sort(
+                "system:time_start", False
+            )
+            if crisp_col.limit(1).size().getInfo() > 0:
+                return (
+                    crisp_col.first()
+                    .select(["B4", "B3", "B2"])
+                    .visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
+                    .getThumbURL(thumb_params)
+                )
+            limited_col = (
+                base_prior.filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 45))
+                .sort("CLOUDY_PIXEL_PERCENTAGE", True)
+                .limit(3)
+                .map(mask_s2_clouds)
+            )
+            if limited_col.limit(1).size().getInfo() > 0:
+                return (
+                    limited_col.median()
+                    .visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
+                    .getThumbURL(thumb_params)
+                )
+        except Exception:
+            logging.warning("Seasonal clear-sky prior unavailable", exc_info=True)
+        return None
+
+    sar_vis = s1.visualize(bands=["VV"], min=-20, max=0, palette=["000000", "ffffff"])
+    sar2_vis = s1_dual.visualize(bands=["VV", "VH"], min=-25, max=0) if s1_dual is not None else None
+    opt_vis = s2.visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
+    cld_vis = cloud_prob.visualize(min=0, max=1, palette=["000000", "ffffff"])
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        f_sar = pool.submit(sar_vis.getThumbURL, thumb_params)
+        f_sar2 = pool.submit(sar2_vis.getThumbURL, thumb_params) if sar2_vis is not None else None
+        f_opt = pool.submit(opt_vis.getThumbURL, thumb_params)
+        f_cld = pool.submit(cld_vis.getThumbURL, mask_params)
+        f_clr = pool.submit(fetch_clear_prior_url)
+
+        sar_url = f_sar.result()
+        sar_model_url = f_sar2.result() if f_sar2 is not None else sar_url
+        optical_url = f_opt.result()
+        cloud_mask_url = f_cld.result()
+        clear_prior_url = f_clr.result()
+
+    return sar_url, sar_model_url, optical_url, cloud_mask_url, clear_prior_url
 
 
 def _fetch_alpha_earth_insights(ee, point, region, radius_m: int) -> dict | None:
@@ -471,7 +521,7 @@ async def predict(
         async with _infer_semaphore:
             result = await asyncio.wait_for(
                 run_inference(sar_url=req.sar_url, optical_url=req.optical_url, user_id=user.uid),
-                timeout=60.0,
+                timeout=75.0,
             )
         return {
             "prediction_id": result["run_id"],
@@ -502,7 +552,7 @@ async def fetch_live(
     user: Annotated[FirebaseUser, Depends(get_rate_limited_user)],
 ):
     try:
-        sar_url, sar_model_url, optical_url, cloud_mask_url = await asyncio.wait_for(
+        scene_tuple = await asyncio.wait_for(
             anyio.to_thread.run_sync(
                 _fetch_live_scenes_sync,
                 req.lat,
@@ -512,8 +562,10 @@ async def fetch_live(
                 req.prefer_cloudy,
                 req.radius_m,
             ),
-            timeout=45.0,
+            timeout=60.0,
         )
+        sar_url, sar_model_url, optical_url, cloud_mask_url = scene_tuple[:4]
+        clear_prior_url = scene_tuple[4] if len(scene_tuple) > 4 else None
     except HTTPException:
         raise
     except TimeoutError as exc:
@@ -536,10 +588,11 @@ async def fetch_live(
                     sar_url=sar_url,
                     optical_url=optical_url,
                     user_id=user.uid,
+                    clear_url=clear_prior_url,
                     sar_model_url=sar_model_url,
                     cloud_mask_url=cloud_mask_url,
                 ),
-                timeout=60.0,
+                timeout=75.0,
             )
         return {
             "prediction_id": result["run_id"],
