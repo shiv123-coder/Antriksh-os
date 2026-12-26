@@ -13,7 +13,7 @@ services:
       - key: MODEL_WEIGHTS_PATH
         value: ./weights/aether_sar.onnx
       - key: MAX_INFER_DIM
-        value: 256
+        value: 384
       - key: GEE_CREDENTIALS_JSON
         sync: false
       - key: CLOUDINARY_URL

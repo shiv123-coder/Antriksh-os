@@ -82,6 +82,7 @@ class FetchLiveRequest(BaseModel):
     lng: float = Field(..., ge=-180.0, le=180.0, allow_inf_nan=False)
     date_start: date
     date_end: date
+    prefer_cloudy: bool = False
 
     @model_validator(mode="after")
     def validate_dates(self) -> "FetchLiveRequest":
@@ -125,7 +126,13 @@ def ensure_gee() -> None:
             )
 
 
-def _fetch_live_scenes_sync(lat: float, lng: float, date_start: str, date_end: str) -> tuple[str, str, str]:
+def _fetch_live_scenes_sync(
+    lat: float,
+    lng: float,
+    date_start: str,
+    date_end: str,
+    prefer_cloudy: bool = False,
+) -> tuple[str, str, str, str]:
     import ee
 
     ensure_gee()
@@ -165,13 +172,32 @@ def _fetch_live_scenes_sync(lat: float, lng: float, date_start: str, date_end: s
         "system:time_start",
         False,
     )
-    s2 = pick_image(
-        "COPERNICUS/S2_SR_HARMONIZED",
-        [ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 100)],
-        ["B4", "B3", "B2"],
-        "CLOUDY_PIXEL_PERCENTAGE",
-        True,
-    )
+    s2_bands = ["B4", "B3", "B2", "MSK_CLDPRB", "SCL"]
+    if prefer_cloudy:
+        s2 = pick_image(
+            "COPERNICUS/S2_SR_HARMONIZED",
+            [
+                ee.Filter.gte("CLOUDY_PIXEL_PERCENTAGE", 40),
+                ee.Filter.lte("CLOUDY_PIXEL_PERCENTAGE", 90),
+            ],
+            s2_bands,
+            "CLOUDY_PIXEL_PERCENTAGE",
+            False,
+        ) or pick_image(
+            "COPERNICUS/S2_SR_HARMONIZED",
+            [ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 100)],
+            s2_bands,
+            "CLOUDY_PIXEL_PERCENTAGE",
+            False,
+        )
+    else:
+        s2 = pick_image(
+            "COPERNICUS/S2_SR_HARMONIZED",
+            [ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 100)],
+            s2_bands,
+            "CLOUDY_PIXEL_PERCENTAGE",
+            True,
+        )
 
     if s1 is None or s2 is None:
         raise HTTPException(
@@ -192,7 +218,17 @@ def _fetch_live_scenes_sync(lat: float, lng: float, date_start: str, date_end: s
     optical_url = s2.visualize(bands=["B4", "B3", "B2"], min=0, max=3000).getThumbURL(
         {"dimensions": "512x512", "region": region, "crs": "EPSG:3857", "format": "png"}
     )
-    return sar_url, sar_model_url, optical_url
+    scl = s2.select("SCL")
+    cloud_prob = (
+        s2.select("MSK_CLDPRB")
+        .divide(100.0)
+        .max(scl.eq(8).Or(scl.eq(9)).Or(scl.eq(10)).toFloat().multiply(0.85))
+        .max(scl.eq(3).toFloat().multiply(0.65))
+    )
+    cloud_mask_url = cloud_prob.visualize(min=0, max=1, palette=["000000", "ffffff"]).getThumbURL(
+        {"dimensions": "384x384", "region": region, "crs": "EPSG:3857", "format": "png"}
+    )
+    return sar_url, sar_model_url, optical_url, cloud_mask_url
 
 
 def _analyze_land_sync(lat: float, lng: float, date_end: str) -> dict:
@@ -378,13 +414,14 @@ async def fetch_live(
     user: Annotated[FirebaseUser, Depends(get_rate_limited_user)],
 ):
     try:
-        sar_url, sar_model_url, optical_url = await asyncio.wait_for(
+        sar_url, sar_model_url, optical_url, cloud_mask_url = await asyncio.wait_for(
             anyio.to_thread.run_sync(
                 _fetch_live_scenes_sync,
                 req.lat,
                 req.lng,
                 req.date_start.isoformat(),
                 req.date_end.isoformat(),
+                req.prefer_cloudy,
             ),
             timeout=45.0,
         )
@@ -411,6 +448,7 @@ async def fetch_live(
                     optical_url=optical_url,
                     user_id=user.uid,
                     sar_model_url=sar_model_url,
+                    cloud_mask_url=cloud_mask_url,
                 ),
                 timeout=60.0,
             )

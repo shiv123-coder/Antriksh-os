@@ -99,6 +99,7 @@ export default function AetherSarPage() {
   const [pairError, setPairError] = useState("");
   const [compareView, setCompareView] = useState(false);
   const [comparePos, setComparePos] = useState(55);
+  const [preferCloudy, setPreferCloudy] = useState(false);
   const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "waking" | "offline">("checking");
 
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
@@ -239,6 +240,7 @@ export default function AetherSarPage() {
         lng: parsedLng,
         date_start: dateStart,
         date_end: dateEnd,
+        prefer_cloudy: preferCloudy,
       };
 
       const [res, landRes, terrainRes] = await Promise.all([
@@ -485,21 +487,64 @@ export default function AetherSarPage() {
                   </div>
 
                   <div>
-                    <span className="text-[13px] font-medium text-[#111827] mb-1.5 block">
-                      Acquisition window
-                    </span>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[13px] font-medium text-[#111827]">
+                        Acquisition window
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date();
+                            const p30 = new Date(now);
+                            p30.setDate(now.getDate() - 30);
+                            setDateStart(fmt(p30));
+                            setDateEnd(fmt(now));
+                            setPreferCloudy(false);
+                          }}
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors ${
+                            !preferCloudy
+                              ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
+                              : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
+                          }`}
+                        >
+                          Latest 30d
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDateStart("2026-07-01");
+                            setDateEnd("2026-08-15");
+                            setPreferCloudy(true);
+                          }}
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors ${
+                            preferCloudy
+                              ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
+                              : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
+                          }`}
+                        >
+                          Monsoon clouds
+                        </button>
+                      </div>
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="date"
                         value={dateStart}
-                        onChange={(e) => setDateStart(e.target.value)}
+                        onChange={(e) => {
+                          setDateStart(e.target.value);
+                          setPreferCloudy(false);
+                        }}
                         aria-label="Start date"
                         className="h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-2.5 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
                       />
                       <input
                         type="date"
                         value={dateEnd}
-                        onChange={(e) => setDateEnd(e.target.value)}
+                        onChange={(e) => {
+                          setDateEnd(e.target.value);
+                          setPreferCloudy(false);
+                        }}
                         aria-label="End date"
                         className="h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-2.5 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
                       />
