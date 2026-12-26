@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from app.config import get_settings
 from app.services.firebase_service import download_image, upload_image_array
@@ -156,11 +157,34 @@ def _mock_forward(sar: np.ndarray, optical: np.ndarray, clear_optical: np.ndarra
     return np.clip(cloud_free, 0, 1), np.clip(uncertainty, 0, 1)
 
 
+def _prepare_cloud_gate(mask_rgb: np.ndarray, target_hw: tuple[int, int]) -> np.ndarray:
+    """Convert Sentinel-2 cloud probability image into a feathered [0, 1] fusion gate."""
+    gray = mask_rgb.mean(axis=-1)
+    img = Image.fromarray((np.clip(gray, 0.0, 1.0) * 255.0).astype(np.uint8), mode="L")
+    if img.size != (target_hw[1], target_hw[0]):
+        img = img.resize((target_hw[1], target_hw[0]), Image.Resampling.BILINEAR)
+    feathered = img.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(radius=4))
+    return np.clip(np.asarray(feathered, dtype=np.float32) / 255.0, 0.0, 1.0)
+
+
+def _fuse_with_clear_optical(pred_rgb: np.ndarray, optical: np.ndarray, cloud_mask: np.ndarray) -> np.ndarray:
+    """Preserve crisp clear-sky optical pixels while smoothly blending color-aligned radar infill."""
+    clear = cloud_mask < 0.15
+    matched = pred_rgb.copy()
+    if float(clear.mean()) >= 0.12:
+        for c in range(3):
+            shift = float(np.median(optical[..., c][clear]) - np.median(pred_rgb[..., c][clear]))
+            matched[..., c] = np.clip(pred_rgb[..., c] + 0.65 * shift, 0.0, 1.0)
+    alpha = cloud_mask[..., np.newaxis]
+    return np.clip((1.0 - alpha) * optical + alpha * matched, 0.0, 1.0)
+
+
 def _run_model_and_upload(
     sar: np.ndarray,
     optical: np.ndarray,
     clear_optical: np.ndarray | None,
     prefix: str,
+    cloud_mask: np.ndarray | None = None,
 ) -> tuple[str, str, bool]:
     """Run ONNX/PyTorch/mock inference and upload outputs (CPU/sync bound)."""
     used_model = False
@@ -175,6 +199,8 @@ def _run_model_and_upload(
             pred_unc_hwc = _resize_hwc_bilinear(np.transpose(pred_unc_t[0], (1, 2, 0)), (orig_h, orig_w))
 
             cloud_free = np.clip(pred_rgb_hwc, 0.0, 1.0)
+            if cloud_mask is not None:
+                cloud_free = _fuse_with_clear_optical(cloud_free, optical, cloud_mask)
             unc_map = pred_unc_hwc.mean(axis=-1)
             u_lo = float(np.percentile(unc_map, 1.0))
             u_hi = float(np.percentile(unc_map, 99.5))
@@ -201,6 +227,8 @@ def _run_model_and_upload(
                     pred_uncertainty = F.interpolate(pred_uncertainty, size=(orig_h, orig_w), mode="bilinear", align_corners=False)
 
                 cloud_free = np.clip(pred_rgb.squeeze(0).permute(1, 2, 0).cpu().numpy(), 0.0, 1.0)
+                if cloud_mask is not None:
+                    cloud_free = _fuse_with_clear_optical(cloud_free, optical, cloud_mask)
                 unc_map = pred_uncertainty.squeeze(0).mean(dim=0).cpu().numpy()
                 u_lo = float(np.percentile(unc_map, 1.0))
                 u_hi = float(np.percentile(unc_map, 99.5))
@@ -224,12 +252,42 @@ async def run_inference(
     user_id: str,
     clear_url: str | None = None,
     sar_model_url: str | None = None,
+    cloud_mask_url: str | None = None,
 ) -> dict[str, str]:
     import anyio
 
-    sar = await download_image(sar_model_url or sar_url)
-    optical = await download_image(optical_url)
-    clear_optical = await download_image(clear_url) if clear_url else None
+    tasks = [
+        download_image(sar_model_url or sar_url),
+        download_image(optical_url),
+    ]
+    if clear_url:
+        tasks.append(download_image(clear_url))
+    if cloud_mask_url:
+        tasks.append(download_image(cloud_mask_url))
+
+    fetched = await asyncio.gather(*tasks, return_exceptions=True)
+    if isinstance(fetched[0], Exception):
+        raise fetched[0]
+    if isinstance(fetched[1], Exception):
+        raise fetched[1]
+    sar, optical = fetched[0], fetched[1]
+
+    idx = 2
+    clear_optical = None
+    if clear_url:
+        res = fetched[idx]
+        idx += 1
+        if isinstance(res, Exception):
+            raise res
+        clear_optical = res
+
+    cloud_mask = None
+    if cloud_mask_url:
+        res = fetched[idx]
+        if isinstance(res, Exception):
+            logging.warning(f"Cloud mask download skipped: {res}")
+        else:
+            cloud_mask = _prepare_cloud_gate(res, optical.shape[:2])
 
     run_id = str(uuid.uuid4())[:8]
     prefix = f"aether-sar/outputs/{user_id}/{run_id}"
@@ -240,6 +298,7 @@ async def run_inference(
         optical,
         clear_optical,
         prefix,
+        cloud_mask,
     )
 
     return {
