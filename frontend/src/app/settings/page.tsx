@@ -3,11 +3,12 @@
 import { useState, useSyncExternalStore } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { SystemRequirements } from "@/components/SystemRequirements";
-import { Wifi, Monitor, Lock, Shield, HardDrive } from "lucide-react";
+import { Wifi, Monitor, Lock, Shield, HardDrive, Globe } from "lucide-react";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { formatAuthError } from "@/lib/authError";
 import { useAuth } from "@/context/AuthContext";
+import { CESIUM_TOKEN_STORAGE_KEY } from "@/components/GodsEye3D";
 
 const PREFS_EVENT = "antariksh-prefs-change";
 
@@ -54,14 +55,12 @@ function Switch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`w-11 h-6 rounded-full relative transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[#0066cc] focus-visible:outline-offset-2 shrink-0 ${
-        checked ? "bg-[#0066cc]" : "bg-[#d1d5db]"
-      }`}
+      className={`w-11 h-6 rounded-full relative transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[#0066cc] focus-visible:outline-offset-2 shrink-0 ${checked ? "bg-[#0066cc]" : "bg-[#d1d5db]"
+        }`}
     >
       <span
-        className={`block w-5 h-5 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.18)] transition-transform duration-150 ${
-          checked ? "translate-x-[22px]" : "translate-x-[2px]"
-        }`}
+        className={`block w-5 h-5 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.18)] transition-transform duration-150 ${checked ? "translate-x-[22px]" : "translate-x-[2px]"
+          }`}
       />
     </button>
   );
@@ -73,6 +72,9 @@ export default function SettingsPage() {
   const [autoSync, setAutoSync] = useBooleanPref("antariksh_auto_sync", true);
   const [dataCollection, setDataCollection] = useBooleanPref("antariksh_diagnostics", false);
   const [highContrast, setHighContrast] = useBooleanPref("antariksh_high_contrast", false);
+  const [cesiumToken, setCesiumToken] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem(CESIUM_TOKEN_STORAGE_KEY) || "" : ""
+  );
   const [statusMessage, setStatusMessage] = useState("");
 
   const toggleHighContrast = (next: boolean) => {
@@ -99,6 +101,8 @@ export default function SettingsPage() {
     localStorage.removeItem("antariksh_notifications");
     localStorage.removeItem("antariksh_high_contrast");
     localStorage.removeItem("antariksh_diagnostics");
+    localStorage.removeItem(CESIUM_TOKEN_STORAGE_KEY);
+    setCesiumToken("");
     delete document.documentElement.dataset.contrast;
     window.dispatchEvent(new Event(PREFS_EVENT));
     setStatusMessage("Local console preferences reset");
@@ -122,6 +126,51 @@ export default function SettingsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
+            <section className="p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-4">
+              <div className="flex items-center gap-2.5">
+                <Globe className="w-4 h-4 text-[#0066cc]" strokeWidth={1.5} />
+                <h3 className="text-[16px] font-medium text-[#111827]">
+                  God&apos;s Eye 3D Buildings (Optional)
+                </h3>
+              </div>
+              <p className="text-[13px] text-[#4b5565] leading-relaxed">
+                By default the 3D globe uses keyless Esri Aerial imagery. Paste a free Cesium ion
+                Community token (no credit card required at{" "}
+                <a
+                  href="https://ion.cesium.com/tokens"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#0066cc] underline"
+                >
+                  ion.cesium.com
+                </a>
+                ) to upgrade to Google Photorealistic 3D Tiles.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={cesiumToken}
+                  onChange={(e) => setCesiumToken(e.target.value)}
+                  placeholder="Optional Cesium ion access token"
+                  className="flex-1 h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] font-mono text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = cesiumToken.trim();
+                    if (clean) localStorage.setItem(CESIUM_TOKEN_STORAGE_KEY, clean);
+                    else localStorage.removeItem(CESIUM_TOKEN_STORAGE_KEY);
+                    setStatusMessage(
+                      clean ? "Cesium ion token saved locally" : "Cesium ion token cleared"
+                    );
+                  }}
+                  className="px-4 h-9 rounded-lg bg-[#0066cc] hover:bg-[#0052a3] text-white text-[13px] font-medium transition-colors"
+                >
+                  Save
+                </button>
+              </div>
+            </section>
+
             <section className="p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-5">
               <div className="flex items-center gap-2.5">
                 <Wifi className="w-4 h-4 text-[#0066cc]" strokeWidth={1.5} />
@@ -155,6 +204,51 @@ export default function SettingsPage() {
               </div>
             </section>
 
+            <section className="p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-4">
+              <div className="flex items-center gap-2.5">
+                <Globe className="w-4 h-4 text-[#0066cc]" strokeWidth={1.5} />
+                <h3 className="text-[16px] font-medium text-[#111827]">
+                  God&apos;s Eye 3D Buildings (Optional)
+                </h3>
+              </div>
+              <p className="text-[13px] text-[#4b5565] leading-relaxed">
+                By default the 3D globe uses keyless Esri Aerial imagery. Paste a free Cesium ion
+                Community token (no credit card required at{" "}
+                <a
+                  href="https://ion.cesium.com/tokens"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#0066cc] underline"
+                >
+                  ion.cesium.com
+                </a>
+                ) to upgrade to Google Photorealistic 3D Tiles.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={cesiumToken}
+                  onChange={(e) => setCesiumToken(e.target.value)}
+                  placeholder="Optional Cesium ion access token"
+                  className="flex-1 h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] font-mono text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = cesiumToken.trim();
+                    if (clean) localStorage.setItem(CESIUM_TOKEN_STORAGE_KEY, clean);
+                    else localStorage.removeItem(CESIUM_TOKEN_STORAGE_KEY);
+                    setStatusMessage(
+                      clean ? "Cesium ion token saved locally" : "Cesium ion token cleared"
+                    );
+                  }}
+                  className="px-4 h-9 rounded-lg bg-[#0066cc] hover:bg-[#0052a3] text-white text-[13px] font-medium transition-colors"
+                >
+                  Save
+                </button>
+              </div>
+            </section>
+
             <section className="p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-5">
               <div className="flex items-center gap-2.5">
                 <Monitor className="w-4 h-4 text-[#0066cc]" strokeWidth={1.5} />
@@ -173,6 +267,51 @@ export default function SettingsPage() {
                   onChange={toggleHighContrast}
                   label="High contrast hairlines"
                 />
+              </div>
+            </section>
+
+            <section className="p-6 rounded-2xl bg-[#ffffff] border border-[var(--hairline)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-4">
+              <div className="flex items-center gap-2.5">
+                <Globe className="w-4 h-4 text-[#0066cc]" strokeWidth={1.5} />
+                <h3 className="text-[16px] font-medium text-[#111827]">
+                  God&apos;s Eye 3D Buildings (Optional)
+                </h3>
+              </div>
+              <p className="text-[13px] text-[#4b5565] leading-relaxed">
+                By default the 3D globe uses keyless Esri Aerial imagery. Paste a free Cesium ion
+                Community token (no credit card required at{" "}
+                <a
+                  href="https://ion.cesium.com/tokens"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#0066cc] underline"
+                >
+                  ion.cesium.com
+                </a>
+                ) to upgrade to Google Photorealistic 3D Tiles.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={cesiumToken}
+                  onChange={(e) => setCesiumToken(e.target.value)}
+                  placeholder="Optional Cesium ion access token"
+                  className="flex-1 h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-3 text-[13px] font-mono text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = cesiumToken.trim();
+                    if (clean) localStorage.setItem(CESIUM_TOKEN_STORAGE_KEY, clean);
+                    else localStorage.removeItem(CESIUM_TOKEN_STORAGE_KEY);
+                    setStatusMessage(
+                      clean ? "Cesium ion token saved locally" : "Cesium ion token cleared"
+                    );
+                  }}
+                  className="px-4 h-9 rounded-lg bg-[#0066cc] hover:bg-[#0052a3] text-white text-[13px] font-medium transition-colors"
+                >
+                  Save
+                </button>
               </div>
             </section>
 

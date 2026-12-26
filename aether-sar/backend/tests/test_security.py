@@ -6,7 +6,7 @@ import base64
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -80,6 +80,8 @@ class SecurityTests(unittest.TestCase):
             {"lat": 18.5, "lng": -190.0, "date_start": "2026-01-01", "date_end": "2026-01-31"},
             {"lat": 18.5, "lng": 73.8, "date_start": "2026-02-10", "date_end": "2026-01-31"},
             {"lat": 18.5, "lng": 73.8, "date_start": "2010-01-01", "date_end": "2026-01-31"},
+            {"lat": 18.5, "lng": 73.8, "date_start": "2026-01-01", "date_end": "2026-01-31", "radius_m": 400},
+            {"lat": 18.5, "lng": 73.8, "date_start": "2026-01-01", "date_end": "2026-01-31", "radius_m": 25000},
         ]
         for payload in invalid_payloads:
             res = self.client.post("/api/fetch_live", json=payload)
@@ -154,6 +156,72 @@ class SecurityTests(unittest.TestCase):
                 self.assertEqual(user.uid, "uid-99")
                 self.assertEqual(user.email, "op@antariksh.os")
                 self.assertFalse(user.is_admin)
+
+    def test_fetch_live_forwards_radius_m(self) -> None:
+        app.dependency_overrides[get_current_user] = lambda: FirebaseUser("uid-1", "a@example.com", False)
+        mock_scenes = (
+            "https://example.com/sar.png",
+            "https://example.com/sar2.png",
+            "https://example.com/opt.png",
+            "https://example.com/cld.png",
+        )
+        mock_infer = {
+            "run_id": "run-123",
+            "cloud_free_url": "https://example.com/out.png",
+            "uncertainty_url": "https://example.com/unc.png",
+            "mode": "onnx",
+        }
+        with (
+            patch("local_api._fetch_live_scenes_sync", return_value=mock_scenes) as fetch_mock,
+            patch("local_api.run_inference", new=AsyncMock(return_value=mock_infer)),
+        ):
+            res = self.client.post(
+                "/api/fetch_live",
+                json={
+                    "lat": 18.5204,
+                    "lng": 73.8567,
+                    "date_start": "2026-11-01",
+                    "date_end": "2026-12-26",
+                    "radius_m": 1200,
+                },
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(fetch_mock.call_args.args[5], 1200)
+        body = res.json()
+        self.assertEqual(body["radius_m"], 1200)
+        self.assertEqual(body["buffer_km"], 1.2)
+
+    def test_analyze_land_forwards_radius_m(self) -> None:
+        app.dependency_overrides[get_current_user] = lambda: FirebaseUser("uid-1", "a@example.com", False)
+        mock_land = {
+            "farmland": 31,
+            "urban": 56,
+            "water": 1,
+            "vegetation": 11,
+            "segmentation_url": "https://example.com/seg.png",
+            "alpha_earth": {
+                "latest_year": 2025,
+                "baseline_year": 2021,
+                "embedding_url": "https://example.com/emb.png",
+                "change_url": "https://example.com/chg.png",
+                "changed_pct": 12.6,
+                "mean_shift": 0.0152,
+            },
+        }
+        with patch("local_api._analyze_land_sync", return_value=mock_land) as land_mock:
+            res = self.client.post(
+                "/api/analyze_land",
+                json={
+                    "lat": 18.5204,
+                    "lng": 73.8567,
+                    "date_start": "2026-11-01",
+                    "date_end": "2026-12-26",
+                    "radius_m": 1200,
+                },
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(land_mock.call_args.args[3], 1200)
+        self.assertEqual(res.json()["alpha_earth"]["changed_pct"], 12.6)
 
 
 if __name__ == "__main__":

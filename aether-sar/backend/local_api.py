@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date
+from datetime import date, datetime, timezone
 import logging
 import threading
 from typing import Annotated
@@ -83,6 +83,7 @@ class FetchLiveRequest(BaseModel):
     date_start: date
     date_end: date
     prefer_cloudy: bool = False
+    radius_m: int = Field(default=5000, ge=800, le=10000)
 
     @model_validator(mode="after")
     def validate_dates(self) -> "FetchLiveRequest":
@@ -132,12 +133,13 @@ def _fetch_live_scenes_sync(
     date_start: str,
     date_end: str,
     prefer_cloudy: bool = False,
+    radius_m: int = 5000,
 ) -> tuple[str, str, str, str]:
     import ee
 
     ensure_gee()
     point = ee.Geometry.Point([lng, lat])
-    region = point.buffer(5000).bounds()
+    region = point.buffer(radius_m).bounds()
 
     def pick_image(col_id: str, base_filters: list, bands: list[str], sort_prop: str, asc: bool = True):
         col = ee.ImageCollection(col_id).filterBounds(point)
@@ -231,12 +233,89 @@ def _fetch_live_scenes_sync(
     return sar_url, sar_model_url, optical_url, cloud_mask_url
 
 
-def _analyze_land_sync(lat: float, lng: float, date_end: str) -> dict:
+def _fetch_alpha_earth_insights(ee, point, region, radius_m: int) -> dict | None:
+    """Compute AlphaEarth 64-D semantic fingerprint and multi-year cosine shift."""
+    try:
+        ae_col = (
+            ee.ImageCollection("GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL")
+            .filterBounds(point)
+            .sort("system:time_start", False)
+        )
+        timestamps = ae_col.aggregate_array("system:time_start").getInfo() or []
+        if not timestamps:
+            return None
+
+        years = [datetime.fromtimestamp(t / 1000.0, timezone.utc).year for t in timestamps]
+        imgs = ae_col.toList(len(years))
+        latest_im = ee.Image(imgs.get(0))
+
+        stat_scale = 15 if radius_m <= 2000 else 40
+        p = latest_im.select(["A00", "A01", "A02"]).reduceRegion(
+            ee.Reducer.percentile([2, 98]),
+            region,
+            scale=stat_scale,
+            maxPixels=1e8,
+        ).getInfo() or {}
+
+        mins = [p.get("A00_p2", -0.25), p.get("A01_p2", -0.25), p.get("A02_p2", -0.25)]
+        maxs = [p.get("A00_p98", 0.25), p.get("A01_p98", 0.25), p.get("A02_p98", 0.25)]
+        for i in range(3):
+            if maxs[i] is None or mins[i] is None or maxs[i] <= mins[i]:
+                mins[i], maxs[i] = -0.25, 0.25
+
+        embedding_url = latest_im.select(["A00", "A01", "A02"]).visualize(
+            min=mins, max=maxs
+        ).getThumbURL(
+            {"dimensions": "384x384", "region": region, "crs": "EPSG:3857", "format": "png"}
+        )
+
+        change_url = None
+        baseline_year = years[0]
+        changed_pct = 0.0
+        mean_shift = 0.0
+
+        if len(years) >= 2:
+            base_idx = min(4, len(years) - 1)
+            baseline_year = years[base_idx]
+            base_im = ee.Image(imgs.get(base_idx))
+            cosine_sim = latest_im.multiply(base_im).reduce(ee.Reducer.sum())
+            chg = ee.Image(1).subtract(cosine_sim).multiply(0.5).rename("chg")
+            hotspot = chg.gt(0.022).rename("hotspot")
+            chg_stats = chg.addBands(hotspot).reduceRegion(
+                ee.Reducer.mean(),
+                region,
+                scale=stat_scale,
+                maxPixels=1e8,
+            ).getInfo() or {}
+            changed_pct = round(float(chg_stats.get("hotspot") or 0.0) * 100.0, 1)
+            mean_shift = round(float(chg_stats.get("chg") or 0.0), 4)
+            change_url = chg.visualize(
+                min=0.008,
+                max=0.045,
+                palette=["0f172a", "0284c7", "facc15", "ef4444"],
+            ).getThumbURL(
+                {"dimensions": "384x384", "region": region, "crs": "EPSG:3857", "format": "png"}
+            )
+
+        return {
+            "latest_year": years[0],
+            "baseline_year": baseline_year,
+            "embedding_url": embedding_url,
+            "change_url": change_url,
+            "changed_pct": changed_pct,
+            "mean_shift": mean_shift,
+        }
+    except Exception:
+        logging.warning("AlphaEarth analysis unavailable for coordinates", exc_info=True)
+        return None
+
+
+def _analyze_land_sync(lat: float, lng: float, date_end: str, radius_m: int = 5000) -> dict:
     import ee
 
     ensure_gee()
     point = ee.Geometry.Point([lng, lat])
-    region = point.buffer(5000).bounds()
+    region = point.buffer(radius_m).bounds()
 
     image = (
         ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
@@ -273,7 +352,7 @@ def _analyze_land_sync(lat: float, lng: float, date_end: str) -> dict:
     stats = classified.reduceRegion(
         reducer=ee.Reducer.frequencyHistogram(),
         geometry=region,
-        scale=30,
+        scale=10 if radius_m <= 2000 else 30,
         maxPixels=1e9,
     ).getInfo()
 
@@ -285,6 +364,7 @@ def _analyze_land_sync(lat: float, lng: float, date_end: str) -> dict:
     segmentation_url = seg_vis.getThumbURL(
         {"dimensions": "512x512", "region": region, "crs": "EPSG:3857", "format": "png"}
     )
+    alpha_earth = _fetch_alpha_earth_insights(ee, point, region, radius_m)
 
     counts = stats.get("class", {})
     water_px = counts.get("1", 0)
@@ -294,7 +374,14 @@ def _analyze_land_sync(lat: float, lng: float, date_end: str) -> dict:
 
     total = water_px + veg_px + farm_px + urban_px
     if total == 0:
-        return {"farmland": 0, "urban": 0, "water": 0, "vegetation": 0, "segmentation_url": None}
+        return {
+            "farmland": 0,
+            "urban": 0,
+            "water": 0,
+            "vegetation": 0,
+            "segmentation_url": None,
+            "alpha_earth": alpha_earth,
+        }
 
     return {
         "farmland": round((farm_px / total) * 100),
@@ -302,15 +389,16 @@ def _analyze_land_sync(lat: float, lng: float, date_end: str) -> dict:
         "water": round((water_px / total) * 100),
         "vegetation": round((veg_px / total) * 100),
         "segmentation_url": segmentation_url,
+        "alpha_earth": alpha_earth,
     }
 
 
-def _fetch_3d_sync(lat: float, lng: float) -> dict:
+def _fetch_3d_sync(lat: float, lng: float, radius_m: int = 5000) -> dict:
     import ee
 
     ensure_gee()
     point = ee.Geometry.Point([lng, lat])
-    region = point.buffer(5000).bounds()
+    region = point.buffer(radius_m).bounds()
 
     dem = ee.Image("NASA/NASADEM_HGT/001").select("elevation")
     stats = dem.reduceRegion(
@@ -422,6 +510,7 @@ async def fetch_live(
                 req.date_start.isoformat(),
                 req.date_end.isoformat(),
                 req.prefer_cloudy,
+                req.radius_m,
             ),
             timeout=45.0,
         )
@@ -462,7 +551,8 @@ async def fetch_live(
             "optical_url": optical_url,
             "lat": req.lat,
             "lng": req.lng,
-            "buffer_km": 5,
+            "buffer_km": round(req.radius_m / 1000.0, 2),
+            "radius_m": req.radius_m,
         }
     except HTTPException:
         raise
@@ -493,6 +583,7 @@ async def analyze_land(
                 req.lat,
                 req.lng,
                 req.date_end.isoformat(),
+                req.radius_m,
             ),
             timeout=45.0,
         )
@@ -520,7 +611,7 @@ async def fetch_3d(
     del user
     try:
         return await asyncio.wait_for(
-            anyio.to_thread.run_sync(_fetch_3d_sync, req.lat, req.lng),
+            anyio.to_thread.run_sync(_fetch_3d_sync, req.lat, req.lng, req.radius_m),
             timeout=45.0,
         )
     except HTTPException:
