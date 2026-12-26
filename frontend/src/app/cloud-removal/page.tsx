@@ -15,6 +15,10 @@ import {
   SlidersHorizontal,
   Globe,
   Plane,
+  ZoomIn,
+  ZoomOut,
+  X,
+  Download,
 } from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
 import {
@@ -131,8 +135,16 @@ export default function AetherSarPage() {
   const [compareView, setCompareView] = useState(false);
   const [comparePos, setComparePos] = useState(55);
   const [preferCloudy, setPreferCloudy] = useState(false);
-  const [radiusM, setRadiusM] = useState<5000 | 1200>(1200);
+  const [radiusM, setRadiusM] = useState<800 | 1200 | 5000>(1200);
   const [activeRadiusM, setActiveRadiusM] = useState<number>(1200);
+  const [lightbox, setLightbox] = useState<{
+    title: string;
+    url: string;
+    compareUrl?: string;
+  } | null>(null);
+  const [lightboxZoom, setLightboxZoom] = useState(1);
+  const [lightboxSplit, setLightboxSplit] = useState(55);
+  const [lightboxCompare, setLightboxCompare] = useState(false);
   const [overlayOpacity, setOverlayOpacity] = useState(0.85);
   const [mapMode, setMapMode] = useState<"2d" | "3d">("2d");
   const [showTelemetry, setShowTelemetry] = useState(true);
@@ -162,7 +174,7 @@ export default function AetherSarPage() {
     }
   };
 
-  const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs = 65000) => {
+  const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs = 95000) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -616,30 +628,34 @@ export default function AetherSarPage() {
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-[13px] font-medium text-[#111827]">Spatial zoom</span>
                       <span className="text-[11px] font-mono text-[#6b7487]">
-                        {radiusM === 1200 ? "Full 10m native" : "City wide"}
+                        {radiusM === 800
+                          ? "Max block (10m)"
+                          : radiusM === 1200
+                          ? "Houses (10m)"
+                          : "City wide"}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setRadiusM(1200)}
-                        className={`h-8 rounded-lg text-[12px] font-medium border transition-colors ${radiusM === 1200
-                            ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
-                            : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { value: 800, label: "800 m" },
+                          { value: 1200, label: "1.2 km" },
+                          { value: 5000, label: "5 km" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setRadiusM(opt.value)}
+                          className={`h-8 rounded-lg text-[12px] font-medium border transition-colors ${
+                            radiusM === opt.value
+                              ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
+                              : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
                           }`}
-                      >
-                        Buildings (1.2 km)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRadiusM(5000)}
-                        className={`h-8 rounded-lg text-[12px] font-medium border transition-colors ${radiusM === 5000
-                            ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
-                            : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
-                          }`}
-                      >
-                        City (5 km)
-                      </button>
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
@@ -724,7 +740,11 @@ export default function AetherSarPage() {
                 <div className="flex justify-between">
                   <span className="text-[#4b5565]">Ground sampling</span>
                   <span className="font-mono tabular-nums text-[#111827]">
-                    {activeRadiusM <= 1500 ? "10 m · 1.2 km" : "19 m · 5.0 km"}
+                    {activeRadiusM <= 900
+                      ? "10 m · 0.8 km"
+                      : activeRadiusM <= 1500
+                      ? "10 m · 1.2 km"
+                      : "19 m · 5.0 km"}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -961,10 +981,18 @@ export default function AetherSarPage() {
                         <img
                           src={result.sar_url || OFFLINE_SAR_PREVIEW}
                           alt="SAR VV input"
+                          onClick={() => {
+                            setLightboxZoom(1);
+                            setLightboxCompare(false);
+                            setLightbox({
+                              title: "SAR VV Input",
+                              url: result.sar_url || OFFLINE_SAR_PREVIEW,
+                            });
+                          }}
                           onError={(e) => {
                             e.currentTarget.src = OFFLINE_SAR_PREVIEW;
                           }}
-                          className="w-full h-44 object-cover"
+                          className="w-full h-44 object-cover cursor-zoom-in hover:opacity-95 transition-opacity"
                         />
                       </figure>
 
@@ -975,25 +1003,56 @@ export default function AetherSarPage() {
                         <img
                           src={result.optical_url || OFFLINE_OPTICAL_CLOUDY_PREVIEW}
                           alt="Cloudy optical input"
+                          onClick={() => {
+                            setLightboxZoom(1);
+                            setLightboxCompare(false);
+                            setLightbox({
+                              title: "Optical Input",
+                              url: result.optical_url || OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+                            });
+                          }}
                           onError={(e) => {
                             e.currentTarget.src = OFFLINE_OPTICAL_CLOUDY_PREVIEW;
                           }}
-                          className="w-full h-44 object-cover"
+                          className="w-full h-44 object-cover cursor-zoom-in hover:opacity-95 transition-opacity"
                         />
                       </figure>
 
                       <figure className="rounded-xl overflow-hidden border border-[#0066cc]/35 bg-[#f5f7fa]">
                         <figcaption className="px-3 py-2 text-[12px] font-medium text-[#0066cc] border-b border-[var(--hairline)] bg-[#ffffff] flex items-center justify-between">
                           <span>Cloud-free output</span>
-                          {enhancedUrl && <span className="font-mono text-[11px]">Upscaled</span>}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLightboxZoom(1);
+                              setLightboxCompare(false);
+                              setLightbox({
+                                title: enhancedUrl ? "Cloud-free Output (Upscaled)" : "Cloud-free Output",
+                                url: primaryCloudFree,
+                                compareUrl: result.optical_url || OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+                              });
+                            }}
+                            className="font-mono text-[11px] hover:underline"
+                          >
+                            {enhancedUrl ? "Upscaled · Inspect" : "Inspect"}
+                          </button>
                         </figcaption>
                         <img
                           src={primaryCloudFree}
                           alt="Cloud-free output"
+                          onClick={() => {
+                            setLightboxZoom(1);
+                            setLightboxCompare(false);
+                            setLightbox({
+                              title: enhancedUrl ? "Cloud-free Output (Upscaled)" : "Cloud-free Output",
+                              url: primaryCloudFree,
+                              compareUrl: result.optical_url || OFFLINE_OPTICAL_CLOUDY_PREVIEW,
+                            });
+                          }}
                           onError={(e) => {
                             e.currentTarget.src = OFFLINE_CLOUD_FREE_PREVIEW;
                           }}
-                          className="w-full h-44 object-cover"
+                          className="w-full h-44 object-cover cursor-zoom-in hover:opacity-95 transition-opacity"
                         />
                       </figure>
 
@@ -1005,7 +1064,15 @@ export default function AetherSarPage() {
                           <img
                             src={result.uncertainty_url}
                             alt="Epistemic uncertainty map"
-                            className="w-full h-44 object-cover"
+                            onClick={() => {
+                              setLightboxZoom(1);
+                              setLightboxCompare(false);
+                              setLightbox({
+                                title: "Epistemic Uncertainty Heatmap",
+                                url: result.uncertainty_url!,
+                              });
+                            }}
+                            className="w-full h-44 object-cover cursor-zoom-in hover:opacity-95 transition-opacity"
                           />
                         </figure>
                       )}
@@ -1171,6 +1238,116 @@ export default function AetherSarPage() {
             </div>
           </div>
         </div>
+
+        {lightbox && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={lightbox.title}
+            className="fixed inset-0 z-50 bg-[#0b1120]/90 backdrop-blur-sm flex flex-col p-4 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 text-white pb-3 border-b border-white/15">
+              <div className="flex items-center gap-3">
+                <h3 className="text-[15px] font-medium">{lightbox.title}</h3>
+                <span className="text-[12px] font-mono text-white/60">
+                  {lightboxZoom}x zoom
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {lightbox.compareUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxCompare((v) => !v)}
+                    className={`h-8 px-3 rounded-lg text-[12px] font-medium border transition-colors ${
+                      lightboxCompare
+                        ? "bg-[#0066cc] text-white border-[#0066cc]"
+                        : "bg-white/10 text-white border-white/20 hover:bg-white/15"
+                    }`}
+                  >
+                    {lightboxCompare ? "Single view" : "Split compare"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLightboxZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))}
+                  aria-label="Zoom out"
+                  className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxZoom((z) => Math.min(4, +(z + 0.5).toFixed(1)))}
+                  aria-label="Zoom in"
+                  className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <a
+                  href={lightbox.url}
+                  download={`${lightbox.title.toLowerCase().replace(/\s+/g, "_")}.png`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[12px] inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Save
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightbox(null)}
+                  aria-label="Close lightbox"
+                  className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-red-500/80 border border-white/20"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto flex items-center justify-center pt-4">
+              <div
+                style={{ transform: `scale(${lightboxZoom})`, transformOrigin: "center" }}
+                className="relative max-w-2xl w-full aspect-square rounded-xl overflow-hidden border border-white/20 bg-black transition-transform duration-150"
+              >
+                <img
+                  src={lightbox.url}
+                  alt={lightbox.title}
+                  className="w-full h-full object-contain"
+                />
+                {lightboxCompare && lightbox.compareUrl && (
+                  <>
+                    <img
+                      src={lightbox.compareUrl}
+                      alt="Original optical input"
+                      style={{ clipPath: `inset(0 ${100 - lightboxSplit}% 0 0)` }}
+                      className="absolute inset-0 w-full h-full object-contain"
+                    />
+                    <div
+                      style={{ left: `${lightboxSplit}%` }}
+                      className="absolute top-0 bottom-0 w-0.5 bg-white"
+                    />
+                  </>
+                )}
+              </div>
+            </div>
+
+            {lightboxCompare && lightbox.compareUrl && (
+              <div className="max-w-lg w-full mx-auto pt-3 flex items-center gap-3 text-white text-[12px]">
+                <span>Optical</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={lightboxSplit}
+                  onChange={(e) => setLightboxSplit(Number(e.target.value))}
+                  aria-label="Lightbox comparison split"
+                  className="flex-1 accent-[#38bdf8]"
+                />
+                <span>Cloud-free</span>
+              </div>
+            )}
+          </div>
+        )}
     </DashboardLayout>
   );
 }
