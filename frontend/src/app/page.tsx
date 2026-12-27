@@ -74,7 +74,7 @@ export default function Home() {
     }
   };
 
-  if (loading || user) {
+  if (user) {
     return (
       <div className="min-h-screen bg-[#f5f7fa] flex items-center justify-center">
         <div className="w-6 h-6 rounded-full border-2 border-[#111827]/15 border-t-[#0066cc] animate-spin" />
