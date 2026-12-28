@@ -12,3 +12,8 @@ aether-sar-gee-*.json
 
 # Aether-SAR GAN Backups
 *_GAN_BACKUP.*
+
+# Python & Pytest Caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
