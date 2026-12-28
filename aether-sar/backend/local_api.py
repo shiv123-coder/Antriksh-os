@@ -367,20 +367,22 @@ def _analyze_land_sync(lat: float, lng: float, date_end: str, radius_m: int = 50
     point = ee.Geometry.Point([lng, lat])
     region = point.buffer(radius_m).bounds()
 
-    image = (
+    base_col = (
         ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
         .filterBounds(region)
         .filterDate("2023-01-01", date_end)
-        .filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 5))
         .sort("CLOUDY_PIXEL_PERCENTAGE")
-        .first()
     )
-
-    if not image:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No cloud-free optical scene available for land analysis",
-        )
+    clear_col = base_col.filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 5))
+    image = clear_col.first() if clear_col.limit(1).size().getInfo() else None
+    if image is None:
+        fallback_col = base_col.filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 35))
+        if not fallback_col.limit(1).size().getInfo():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No usable optical scene available for land analysis",
+            )
+        image = fallback_col.first()
 
     ndvi = image.normalizedDifference(["B8", "B4"]).rename("NDVI")
     ndwi = image.normalizedDifference(["B3", "B8"]).rename("NDWI")
@@ -399,12 +401,15 @@ def _analyze_land_sync(lat: float, lng: float, date_end: str, radius_m: int = 50
         .rename("class")
     )
 
-    stats = classified.reduceRegion(
-        reducer=ee.Reducer.frequencyHistogram(),
-        geometry=region,
-        scale=10 if radius_m <= 2000 else 30,
-        maxPixels=1e9,
-    ).getInfo()
+    stats = (
+        classified.reduceRegion(
+            reducer=ee.Reducer.frequencyHistogram(),
+            geometry=region,
+            scale=10 if radius_m <= 2000 else 30,
+            maxPixels=1e9,
+        ).getInfo()
+        or {}
+    )
 
     seg_vis = classified.updateMask(classified.neq(0)).visualize(
         min=1,
@@ -416,7 +421,7 @@ def _analyze_land_sync(lat: float, lng: float, date_end: str, radius_m: int = 50
     )
     alpha_earth = _fetch_alpha_earth_insights(ee, point, region, radius_m)
 
-    counts = stats.get("class", {})
+    counts = stats.get("class") or {}
     water_px = counts.get("1", 0)
     veg_px = counts.get("2", 0)
     farm_px = counts.get("3", 0)
@@ -451,19 +456,44 @@ def _fetch_3d_sync(lat: float, lng: float, radius_m: int = 5000) -> dict:
     region = point.buffer(radius_m).bounds()
 
     dem = ee.Image("NASA/NASADEM_HGT/001").select("elevation")
-    stats = dem.reduceRegion(
-        reducer=ee.Reducer.minMax(),
-        geometry=region,
-        scale=30,
-        maxPixels=1e9,
-    ).getInfo()
+    stats = (
+        dem.reduceRegion(
+            reducer=ee.Reducer.minMax(),
+            geometry=region,
+            scale=30,
+            maxPixels=1e9,
+        ).getInfo()
+        or {}
+    )
 
-    min_elev = stats.get("elevation_min", 0)
-    max_elev = stats.get("elevation_max", 1000)
+    min_elev = stats.get("elevation_min")
+    max_elev = stats.get("elevation_max")
 
+    if min_elev is None or max_elev is None:
+        # NASADEM covers 56S-60N; fall back to global Copernicus GLO-30 DEM outside it.
+        dem = ee.ImageCollection("COPERNICUS/DEM/GLO30_2024_1").filterBounds(region).select("DEM").mosaic()
+        glo_stats = (
+            dem.reduceRegion(
+                reducer=ee.Reducer.minMax(),
+                geometry=region,
+                scale=30,
+                maxPixels=1e9,
+            ).getInfo()
+            or {}
+        )
+        min_elev = glo_stats.get("DEM_min")
+        max_elev = glo_stats.get("DEM_max")
+
+    if min_elev is None or max_elev is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Terrain elevation data unavailable for this region",
+        )
+
+    vis_max = max_elev if max_elev > min_elev else min_elev + 1
     heightmap_url = dem.visualize(
         min=min_elev,
-        max=max_elev,
+        max=vis_max,
         palette=["000000", "ffffff"],
     ).getThumbURL(
         {"dimensions": "512x512", "region": region, "crs": "EPSG:3857", "format": "png"}

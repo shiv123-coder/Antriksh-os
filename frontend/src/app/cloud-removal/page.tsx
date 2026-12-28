@@ -212,8 +212,24 @@ export default function AetherSarPage() {
     };
   }, [apiUrl]);
 
-  const numLat = parseFloat(lat) || 18.5204;
-  const numLng = parseFloat(lng) || 73.8567;
+  const parseCoord = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const val = Number(trimmed);
+    return Number.isFinite(val) ? val : null;
+  };
+
+  const formatApiError = (detail: unknown, fallback: string): string => {
+    if (typeof detail === "string" && detail) return detail;
+    if (Array.isArray(detail) && detail.length > 0) {
+      const first = detail[0] as { msg?: string };
+      if (first?.msg) return first.msg;
+    }
+    return fallback;
+  };
+
+  const numLat = parseCoord(lat) ?? 18.5204;
+  const numLng = parseCoord(lng) ?? 73.8567;
 
   useEffect(() => {
     let active = true;
@@ -275,15 +291,16 @@ export default function AetherSarPage() {
   };
 
   const handleFetch = async () => {
-    const parsedLat = parseFloat(lat);
-    const parsedLng = parseFloat(lng);
+    const parsedLat = parseCoord(lat);
+    const parsedLng = parseCoord(lng);
     if (
-      !Number.isFinite(parsedLat) ||
-      !Number.isFinite(parsedLng) ||
+      parsedLat === null ||
+      parsedLng === null ||
       parsedLat < -90 ||
       parsedLat > 90 ||
       parsedLng < -180 ||
       parsedLng > 180 ||
+      dateStart < "2015-01-01" ||
       dateStart > dateEnd
     ) {
       setIsOfflineMock(true);
@@ -347,7 +364,7 @@ export default function AetherSarPage() {
         setPipelineSpeed(Math.round(performance.now() - startTime));
         setShowResults(true);
       } else {
-        throw new Error(data.detail || "Backend error");
+        throw new Error(formatApiError(data.detail, "Backend error"));
       }
     } catch (err) {
       await new Promise((r) => setTimeout(r, 600));
@@ -393,7 +410,7 @@ export default function AetherSarPage() {
         body: JSON.stringify({ sar_url: sarPairUrl.trim(), optical_url: opticalPairUrl.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Inference failed");
+      if (!res.ok) throw new Error(formatApiError(data.detail, "Inference failed"));
       setResult({
         sar_url: sarPairUrl.trim(),
         optical_url: opticalPairUrl.trim(),
