@@ -185,29 +185,47 @@ def _fuse_with_clear_optical(
     sar: np.ndarray | None = None,
     clear_optical: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Preserve crisp clear-sky pixels and fuse SAR-modulated multi-temporal infill into clouds."""
+    """Preserve crisp clear-sky pixels and fuse season-aligned SAR-modulated infill into clouds."""
     clear = cloud_mask < 0.15
+    has_clear = float(clear.mean()) >= 0.12
     matched = pred_rgb.copy()
-    ref_img = optical if float(clear.mean()) >= 0.12 else clear_optical
-    ref_mask = clear if float(clear.mean()) >= 0.12 else np.ones(cloud_mask.shape, dtype=bool)
+    ref_img = optical if has_clear else clear_optical
+    ref_mask = clear if has_clear else np.ones(cloud_mask.shape, dtype=bool)
     if ref_img is not None:
         for c in range(3):
             shift = float(np.median(ref_img[..., c][ref_mask]) - np.median(pred_rgb[..., c][ref_mask]))
-            matched[..., c] = np.clip(pred_rgb[..., c] + 0.7 * shift, 0.0, 1.0)
+            matched[..., c] = np.clip(pred_rgb[..., c] + 0.85 * shift, 0.0, 1.0)
 
     infill = matched
     if clear_optical is not None:
-        prior_pil = Image.fromarray((np.clip(clear_optical, 0.0, 1.0) * 255.0).astype(np.uint8), mode="RGB")
+        aligned_prior = clear_optical.copy()
+        if has_clear:
+            for c in range(3):
+                src_vals = clear_optical[..., c][clear]
+                dst_vals = optical[..., c][clear]
+                src_std = max(float(np.std(src_vals)), 1e-3)
+                dst_std = float(np.std(dst_vals))
+                gain = float(np.clip(dst_std / src_std, 0.65, 1.5))
+                src_med = float(np.median(src_vals))
+                dst_med = float(np.median(dst_vals))
+                aligned_prior[..., c] = np.clip(
+                    (clear_optical[..., c] - src_med) * gain + dst_med, 0.0, 1.0
+                )
+
+        prior_pil = Image.fromarray((aligned_prior * 255.0).astype(np.uint8), mode="RGB")
         prior_low = np.asarray(prior_pil.filter(ImageFilter.GaussianBlur(radius=2.5)), dtype=np.float32) / 255.0
-        prior_detail = clear_optical - prior_low
+        prior_detail = aligned_prior - prior_low
 
-        sar_mod = 1.0
+        sar_mod: np.ndarray | float = 1.0
         if sar is not None:
-            sar_vv = sar[..., 0]
-            sar_gain = sar_vv / max(float(np.median(sar_vv)), 0.15)
-            sar_mod = np.clip(0.75 + 0.25 * sar_gain, 0.65, 1.25)[..., np.newaxis]
+            sar_pil = Image.fromarray((np.clip(sar[..., 0], 0.0, 1.0) * 255.0).astype(np.uint8), mode="L")
+            sar_smooth = np.asarray(sar_pil.filter(ImageFilter.GaussianBlur(radius=1.2)), dtype=np.float32) / 255.0
+            sar_gain = sar_smooth / max(float(np.median(sar_smooth)), 0.15)
+            sar_mod = np.clip(0.90 + 0.10 * sar_gain, 0.88, 1.12)[..., np.newaxis]
 
-        infill = np.clip((0.35 * matched + 0.65 * clear_optical) * sar_mod + 0.55 * prior_detail, 0.0, 1.0)
+        infill = np.clip(
+            (0.20 * matched + 0.80 * aligned_prior) * sar_mod + 0.25 * prior_detail, 0.0, 1.0
+        )
 
     alpha = cloud_mask[..., np.newaxis]
     fused = np.clip((1.0 - alpha) * optical + alpha * infill, 0.0, 1.0)

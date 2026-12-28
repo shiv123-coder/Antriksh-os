@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
+import numpy as np
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import local_api  # noqa: E402
 from app.auth.firebase_auth import FirebaseUser  # noqa: E402
+from app.services.inference_service import _fuse_with_clear_optical  # noqa: E402
 from app.utils.security import RateLimiter  # noqa: E402
 from models.upscaler import MAX_UPSCALE_DIM, enhance_image_base64  # noqa: E402
 
@@ -343,6 +345,22 @@ class ConcurrencyAndRegionTests(unittest.TestCase):
         ]:
             res = self.client.post("/api/fetch_3d", json=bad)
             self.assertEqual(res.status_code, 422, f"Expected 422 for {bad}, got {res.status_code}")
+
+    def test_season_aligned_fusion_reduces_cloud_error_and_stays_bounded(self):
+        rng = np.random.default_rng(7)
+        gt = np.clip(0.25 + 0.35 * rng.random((64, 64, 3), dtype=np.float32), 0.0, 1.0)
+        # Simulate shifted-season clear prior (darker/red-shifted) + 30% cloudy optical zone
+        prior = np.clip(gt * 0.7 + np.array([0.08, -0.04, -0.06], dtype=np.float32), 0.0, 1.0)
+        mask = np.zeros((64, 64), dtype=np.float32)
+        mask[16:48, 16:48] = 1.0
+        cloudy = gt * (1.0 - mask[..., None]) + 0.92 * mask[..., None]
+        pred_unet = np.clip(gt * 0.8 + 0.1, 0.0, 1.0)
+        sar = np.full((64, 64, 3), 0.5, dtype=np.float32)
+
+        fused = _fuse_with_clear_optical(pred_unet, cloudy, mask, sar=sar, clear_optical=prior)
+        self.assertEqual(fused.shape, gt.shape)
+        self.assertTrue(np.isfinite(fused).all())
+        self.assertLess(float(np.mean(np.abs(fused - gt))), float(np.mean(np.abs(cloudy - gt))))
 
 
 if __name__ == "__main__":

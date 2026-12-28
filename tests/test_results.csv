@@ -1,50 +1,51 @@
 tc_id,suite,title,inputs,expected,actual,status
-TC-AUTH-01,Live API Auth,Reject No Authorization header on /api/fetch_live,POST /api/fetch_live (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (2412 ms),PASS
-TC-AUTH-02,Live API Auth,Reject Forged Bearer JWT on /api/fetch_live,POST /api/fetch_live (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (1879 ms),PASS
-TC-AUTH-03,Live API Auth,Reject No Authorization header on /api/analyze_land,POST /api/analyze_land (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (687 ms),PASS
-TC-AUTH-04,Live API Auth,Reject Forged Bearer JWT on /api/analyze_land,POST /api/analyze_land (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (747 ms),PASS
-TC-AUTH-05,Live API Auth,Reject No Authorization header on /api/fetch_3d,POST /api/fetch_3d (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (576 ms),PASS
-TC-AUTH-06,Live API Auth,Reject Forged Bearer JWT on /api/fetch_3d,POST /api/fetch_3d (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (805 ms),PASS
-TC-AUTH-07,Live API Auth,Reject No Authorization header on /api/predict,POST /api/predict (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (180 ms),PASS
-TC-AUTH-08,Live API Auth,Reject Forged Bearer JWT on /api/predict,POST /api/predict (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (280 ms),PASS
-TC-AUTH-09,Live API Auth,Reject No Authorization header on /api/enhance,POST /api/enhance (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (201 ms),PASS
-TC-AUTH-10,Live API Auth,Reject Forged Bearer JWT on /api/enhance,POST /api/enhance (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (121 ms),PASS
-TC-CORS-01,Live CORS,CORS preflight from https://www.antrikshos.xyz,OPTIONS Origin=https://www.antrikshos.xyz,"HTTP 200, ACAO=https://www.antrikshos.xyz","HTTP 200, ACAO=https://www.antrikshos.xyz (148 ms)",PASS
-TC-CORS-02,Live CORS,CORS preflight from https://evil.example.com,OPTIONS Origin=https://evil.example.com,"HTTP 400, ACAO=None","HTTP 400, ACAO=None (144 ms)",PASS
-TC-GEO-01,Concurrent Global Telemetry,Live telemetry at Pune (Baseline),"lat=18.5204, lng=73.8567",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 7 flights (935 ms)",PASS
-TC-GEO-02,Concurrent Global Telemetry,Live telemetry at Mumbai,"lat=19.076, lng=72.8777",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 4 flights (1377 ms)",PASS
-TC-GEO-03,Concurrent Global Telemetry,Live telemetry at Tokyo,"lat=35.6762, lng=139.6503",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 35 flights (1440 ms)",PASS
-TC-GEO-04,Concurrent Global Telemetry,Live telemetry at London,"lat=51.5074, lng=-0.1278",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 23 flights (1364 ms)",PASS
-TC-GEO-05,Concurrent Global Telemetry,Live telemetry at Equator / Prime Meridian,"lat=0.0, lng=0.0",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 0 flights (1324 ms)",PASS
-TC-GEO-06,Concurrent Global Telemetry,Live telemetry at Sydney,"lat=-33.8688, lng=151.2093",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 35 flights (1394 ms)",PASS
-TC-GEO-07,Concurrent Global Telemetry,Live telemetry at New York,"lat=40.7128, lng=-74.006",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 35 flights (1287 ms)",PASS
-TC-GEO-08,Concurrent Global Telemetry,Live telemetry at Out-of-range Latitude,"lat=95.0, lng=0.0",HTTP 400,HTTP 400 (1272 ms),PASS
-TC-GEO-09,Concurrent Global Telemetry,Live telemetry at Non-numeric Coordinate,"lat=abc, lng=73.85",HTTP 400,HTTP 400 (494 ms),PASS
-TC-UI-01,Playwright UI Auth,Unauthenticated visit to /dashboard,GET /dashboard (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (2507 ms),PASS
-TC-UI-02,Playwright UI Auth,Unauthenticated visit to /cloud-removal,GET /cloud-removal (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (2012 ms),PASS
-TC-UI-03,Playwright UI Auth,Unauthenticated visit to /profile,GET /profile (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (2057 ms),PASS
-TC-UI-04,Playwright UI Auth,Unauthenticated visit to /settings,GET /settings (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (1758 ms),PASS
-TC-UI-05,Playwright UI Auth,Wrong credentials login rejection,wrong.user@antrikshos.invalid / WrongPass@1234,Banner 'Invalid email or password.' and stay on /,"Banner=True, url=https://www.antrikshos.xyz/ (4097 ms)",PASS
-TC-UI-06,Playwright UI Auth,Registration blocks weak <8-char password,password='short1' on /register,"HTML5 validity false, stays on /register","checkValidity=False, url=https://www.antrikshos.xyz/register (2876 ms)",PASS
-TC-BE-01,Backend Unit (test_concurrency_and_regions),analyze land fallback and empty ocean 404,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_analyze_land_fallback_and_empty_ocean_404,Pass without errors,PASS (4 ms),PASS
+TC-AUTH-01,Live API Auth,Reject No Authorization header on /api/fetch_live,POST /api/fetch_live (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (21159 ms),PASS
+TC-AUTH-02,Live API Auth,Reject Forged Bearer JWT on /api/fetch_live,POST /api/fetch_live (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (22056 ms),PASS
+TC-AUTH-03,Live API Auth,Reject No Authorization header on /api/analyze_land,POST /api/analyze_land (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (21869 ms),PASS
+TC-AUTH-04,Live API Auth,Reject Forged Bearer JWT on /api/analyze_land,POST /api/analyze_land (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (22649 ms),PASS
+TC-AUTH-05,Live API Auth,Reject No Authorization header on /api/fetch_3d,POST /api/fetch_3d (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (21913 ms),PASS
+TC-AUTH-06,Live API Auth,Reject Forged Bearer JWT on /api/fetch_3d,POST /api/fetch_3d (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (22052 ms),PASS
+TC-AUTH-07,Live API Auth,Reject No Authorization header on /api/predict,POST /api/predict (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (21151 ms),PASS
+TC-AUTH-08,Live API Auth,Reject Forged Bearer JWT on /api/predict,POST /api/predict (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (22650 ms),PASS
+TC-AUTH-09,Live API Auth,Reject No Authorization header on /api/enhance,POST /api/enhance (No Authorization header),HTTP 401 Unauthorized,HTTP 401 (21864 ms),PASS
+TC-AUTH-10,Live API Auth,Reject Forged Bearer JWT on /api/enhance,POST /api/enhance (Forged Bearer JWT),HTTP 401 Unauthorized,HTTP 401 (22236 ms),PASS
+TC-CORS-01,Live CORS,CORS preflight from https://www.antrikshos.xyz,OPTIONS Origin=https://www.antrikshos.xyz,"HTTP 200, ACAO=https://www.antrikshos.xyz","HTTP 200, ACAO=https://www.antrikshos.xyz (286 ms)",PASS
+TC-CORS-02,Live CORS,CORS preflight from https://evil.example.com,OPTIONS Origin=https://evil.example.com,"HTTP 400, ACAO=None","HTTP 400, ACAO=None (278 ms)",PASS
+TC-GEO-01,Concurrent Global Telemetry,Live telemetry at Pune (Baseline),"lat=18.5204, lng=73.8567",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 4 flights (1593 ms)",PASS
+TC-GEO-02,Concurrent Global Telemetry,Live telemetry at Mumbai,"lat=19.076, lng=72.8777",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 8 flights (1576 ms)",PASS
+TC-GEO-03,Concurrent Global Telemetry,Live telemetry at Tokyo,"lat=35.6762, lng=139.6503",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 35 flights (1653 ms)",PASS
+TC-GEO-04,Concurrent Global Telemetry,Live telemetry at London,"lat=51.5074, lng=-0.1278",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 25 flights (1614 ms)",PASS
+TC-GEO-05,Concurrent Global Telemetry,Live telemetry at Equator / Prime Meridian,"lat=0.0, lng=0.0",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 0 flights (1573 ms)",PASS
+TC-GEO-06,Concurrent Global Telemetry,Live telemetry at Sydney,"lat=-33.8688, lng=151.2093",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 35 flights (1541 ms)",PASS
+TC-GEO-07,Concurrent Global Telemetry,Live telemetry at New York,"lat=40.7128, lng=-74.006",HTTP 200 + SGP4 satellites,"HTTP 200, 11 sats, 35 flights (1725 ms)",PASS
+TC-GEO-08,Concurrent Global Telemetry,Live telemetry at Out-of-range Latitude,"lat=95.0, lng=0.0",HTTP 400,HTTP 400 (1539 ms),PASS
+TC-GEO-09,Concurrent Global Telemetry,Live telemetry at Non-numeric Coordinate,"lat=abc, lng=73.85",HTTP 400,HTTP 400 (1537 ms),PASS
+TC-UI-01,Playwright UI Auth,Unauthenticated visit to /dashboard,GET /dashboard (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (2844 ms),PASS
+TC-UI-02,Playwright UI Auth,Unauthenticated visit to /cloud-removal,GET /cloud-removal (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (3732 ms),PASS
+TC-UI-03,Playwright UI Auth,Unauthenticated visit to /profile,GET /profile (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (2133 ms),PASS
+TC-UI-04,Playwright UI Auth,Unauthenticated visit to /settings,GET /settings (signed out),Redirect to https://www.antrikshos.xyz/,Landed on https://www.antrikshos.xyz/ (1801 ms),PASS
+TC-UI-05,Playwright UI Auth,Wrong credentials login rejection,wrong.user@antrikshos.invalid / WrongPass@1234,Banner 'Invalid email or password.' and stay on /,"Banner=True, url=https://www.antrikshos.xyz/ (4352 ms)",PASS
+TC-UI-06,Playwright UI Auth,Registration blocks weak <8-char password,password='short1' on /register,"HTML5 validity false, stays on /register","checkValidity=False, url=https://www.antrikshos.xyz/register (2254 ms)",PASS
+TC-BE-01,Backend Unit (test_concurrency_and_regions),analyze land fallback and empty ocean 404,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_analyze_land_fallback_and_empty_ocean_404,Pass without errors,PASS (5 ms),PASS
 TC-BE-02,Backend Unit (test_concurrency_and_regions),fetch 3d glo30 fallback flat guard and ocean 404,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_fetch_3d_glo30_fallback_flat_guard_and_ocean_404,Pass without errors,PASS (4 ms),PASS
-TC-BE-03,Backend Unit (test_concurrency_and_regions),rate limiter concurrent burst enforces exact cap,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_rate_limiter_concurrent_burst_enforces_exact_cap,Pass without errors,PASS (13 ms),PASS
-TC-BE-04,Backend Unit (test_concurrency_and_regions),request validation bounds including equator,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_request_validation_bounds_including_equator,Pass without errors,PASS (90 ms),PASS
-TC-BE-05,Backend Unit (test_concurrency_and_regions),simultaneous global fetch live semaphore bound,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_simultaneous_global_fetch_live_semaphore_bound,Pass without errors,PASS (336 ms),PASS
-TC-BE-06,Backend Unit (test_concurrency_and_regions),unauthenticated and forged jwt rejected all endpoints,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_unauthenticated_and_forged_jwt_rejected_all_endpoints,Pass without errors,PASS (382 ms),PASS
-TC-BE-07,Backend Unit (test_concurrency_and_regions),upscaler aspect preserving cap,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_upscaler_aspect_preserving_cap,Pass without errors,PASS (1693 ms),PASS
-TC-BE-08,Backend Unit (test_security),analyze land does not fabricate on backend error,test_security.SecurityTests.test_analyze_land_does_not_fabricate_on_backend_error,Pass without errors,PASS (28 ms),PASS
-TC-BE-09,Backend Unit (test_security),analyze land forwards radius m,test_security.SecurityTests.test_analyze_land_forwards_radius_m,Pass without errors,PASS (13 ms),PASS
-TC-BE-10,Backend Unit (test_security),coordinate and date bounds validation,test_security.SecurityTests.test_coordinate_and_date_bounds_validation,Pass without errors,PASS (143 ms),PASS
-TC-BE-11,Backend Unit (test_security),cors allows trusted origin and blocks untrusted,test_security.SecurityTests.test_cors_allows_trusted_origin_and_blocks_untrusted,Pass without errors,PASS (23 ms),PASS
-TC-BE-12,Backend Unit (test_security),fetch live forwards radius m,test_security.SecurityTests.test_fetch_live_forwards_radius_m,Pass without errors,PASS (26 ms),PASS
-TC-BE-13,Backend Unit (test_security),fetch safe image bytes validates png data uri,test_security.SecurityTests.test_fetch_safe_image_bytes_validates_png_data_uri,Pass without errors,PASS (4 ms),PASS
-TC-BE-14,Backend Unit (test_security),health and root public with security headers,test_security.SecurityTests.test_health_and_root_public_with_security_headers,Pass without errors,PASS (23 ms),PASS
-TC-BE-15,Backend Unit (test_security),oversized content length rejected by middleware,test_security.SecurityTests.test_oversized_content_length_rejected_by_middleware,Pass without errors,PASS (9 ms),PASS
-TC-BE-16,Backend Unit (test_security),oversized data image rejected,test_security.SecurityTests.test_oversized_data_image_rejected,Pass without errors,PASS (0 ms),PASS
-TC-BE-17,Backend Unit (test_security),protected endpoints reject unauthenticated requests,test_security.SecurityTests.test_protected_endpoints_reject_unauthenticated_requests,Pass without errors,PASS (62 ms),PASS
-TC-BE-18,Backend Unit (test_security),rate limiter enforces window,test_security.SecurityTests.test_rate_limiter_enforces_window,Pass without errors,PASS (1 ms),PASS
-TC-BE-19,Backend Unit (test_security),ssrf urls and svg data uris rejected,test_security.SecurityTests.test_ssrf_urls_and_svg_data_uris_rejected,Pass without errors,PASS (119 ms),PASS
-TC-BE-20,Backend Unit (test_security),verify raw token public cert fallback rejects bad and accepts verified,test_security.SecurityTests.test_verify_raw_token_public_cert_fallback_rejects_bad_and_accepts_verified,Pass without errors,PASS (879 ms),PASS
-TC-FE-01,Frontend Static & Build,Frontend ESLint check,npm run lint,Exit code 0,Exit code 0 (25606 ms),PASS
-TC-FE-02,Frontend Static & Build,Next.js production build,npm run build,Exit code 0,Exit code 0 (19926 ms),PASS
+TC-BE-03,Backend Unit (test_concurrency_and_regions),rate limiter concurrent burst enforces exact cap,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_rate_limiter_concurrent_burst_enforces_exact_cap,Pass without errors,PASS (15 ms),PASS
+TC-BE-04,Backend Unit (test_concurrency_and_regions),request validation bounds including equator,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_request_validation_bounds_including_equator,Pass without errors,PASS (93 ms),PASS
+TC-BE-05,Backend Unit (test_concurrency_and_regions),season aligned fusion reduces cloud error and stays bounded,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_season_aligned_fusion_reduces_cloud_error_and_stays_bounded,Pass without errors,PASS (162 ms),PASS
+TC-BE-06,Backend Unit (test_concurrency_and_regions),simultaneous global fetch live semaphore bound,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_simultaneous_global_fetch_live_semaphore_bound,Pass without errors,PASS (324 ms),PASS
+TC-BE-07,Backend Unit (test_concurrency_and_regions),unauthenticated and forged jwt rejected all endpoints,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_unauthenticated_and_forged_jwt_rejected_all_endpoints,Pass without errors,PASS (357 ms),PASS
+TC-BE-08,Backend Unit (test_concurrency_and_regions),upscaler aspect preserving cap,test_concurrency_and_regions.ConcurrencyAndRegionTests.test_upscaler_aspect_preserving_cap,Pass without errors,PASS (1502 ms),PASS
+TC-BE-09,Backend Unit (test_security),analyze land does not fabricate on backend error,test_security.SecurityTests.test_analyze_land_does_not_fabricate_on_backend_error,Pass without errors,PASS (142 ms),PASS
+TC-BE-10,Backend Unit (test_security),analyze land forwards radius m,test_security.SecurityTests.test_analyze_land_forwards_radius_m,Pass without errors,PASS (75 ms),PASS
+TC-BE-11,Backend Unit (test_security),coordinate and date bounds validation,test_security.SecurityTests.test_coordinate_and_date_bounds_validation,Pass without errors,PASS (69 ms),PASS
+TC-BE-12,Backend Unit (test_security),cors allows trusted origin and blocks untrusted,test_security.SecurityTests.test_cors_allows_trusted_origin_and_blocks_untrusted,Pass without errors,PASS (13 ms),PASS
+TC-BE-13,Backend Unit (test_security),fetch live forwards radius m,test_security.SecurityTests.test_fetch_live_forwards_radius_m,Pass without errors,PASS (14 ms),PASS
+TC-BE-14,Backend Unit (test_security),fetch safe image bytes validates png data uri,test_security.SecurityTests.test_fetch_safe_image_bytes_validates_png_data_uri,Pass without errors,PASS (4 ms),PASS
+TC-BE-15,Backend Unit (test_security),health and root public with security headers,test_security.SecurityTests.test_health_and_root_public_with_security_headers,Pass without errors,PASS (21 ms),PASS
+TC-BE-16,Backend Unit (test_security),oversized content length rejected by middleware,test_security.SecurityTests.test_oversized_content_length_rejected_by_middleware,Pass without errors,PASS (7 ms),PASS
+TC-BE-17,Backend Unit (test_security),oversized data image rejected,test_security.SecurityTests.test_oversized_data_image_rejected,Pass without errors,PASS (0 ms),PASS
+TC-BE-18,Backend Unit (test_security),protected endpoints reject unauthenticated requests,test_security.SecurityTests.test_protected_endpoints_reject_unauthenticated_requests,Pass without errors,PASS (48 ms),PASS
+TC-BE-19,Backend Unit (test_security),rate limiter enforces window,test_security.SecurityTests.test_rate_limiter_enforces_window,Pass without errors,PASS (0 ms),PASS
+TC-BE-20,Backend Unit (test_security),ssrf urls and svg data uris rejected,test_security.SecurityTests.test_ssrf_urls_and_svg_data_uris_rejected,Pass without errors,PASS (118 ms),PASS
+TC-BE-21,Backend Unit (test_security),verify raw token public cert fallback rejects bad and accepts verified,test_security.SecurityTests.test_verify_raw_token_public_cert_fallback_rejects_bad_and_accepts_verified,Pass without errors,PASS (953 ms),PASS
+TC-FE-01,Frontend Static & Build,Frontend ESLint check,npm run lint,Exit code 0,Exit code 0 (53815 ms),PASS
+TC-FE-02,Frontend Static & Build,Next.js production build,npm run build,Exit code 0,Exit code 0 (45167 ms),PASS

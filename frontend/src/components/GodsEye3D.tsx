@@ -93,6 +93,10 @@ export default function GodsEye3D({
   const cesiumRef = useRef<CesiumNS>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sarLayerRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sarLayerHostRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const googleTilesetRef = useRef<any>(null);
 
   const [ionToken, setIonToken] = useState<string>(() => {
     if (typeof window === "undefined") return process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN || "";
@@ -126,6 +130,9 @@ export default function GodsEye3D({
           viewerRef.current.destroy();
           viewerRef.current = null;
         }
+        googleTilesetRef.current = null;
+        sarLayerRef.current = null;
+        sarLayerHostRef.current = null;
 
         const trimmedToken = ionToken.trim();
         Cesium.Ion.defaultAccessToken = trimmedToken;
@@ -169,6 +176,7 @@ export default function GodsEye3D({
             if (!cancelled && !viewer.isDestroyed()) {
               viewer.scene.primitives.add(tileset);
               viewer.scene.globe.show = false;
+              googleTilesetRef.current = tileset;
               usingGoogle3d = true;
               setMeshStatus("google3d");
               setStatusNote("Google Photorealistic 3D Tiles active");
@@ -213,6 +221,9 @@ export default function GodsEye3D({
 
     return () => {
       cancelled = true;
+      googleTilesetRef.current = null;
+      sarLayerRef.current = null;
+      sarLayerHostRef.current = null;
       if (viewerRef.current && !viewerRef.current.isDestroyed()) {
         viewerRef.current.destroy();
         viewerRef.current = null;
@@ -248,13 +259,16 @@ export default function GodsEye3D({
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium || viewer.isDestroyed()) return;
 
-    if (sarLayerRef.current) {
+    if (sarLayerRef.current && sarLayerHostRef.current) {
       try {
-        viewer.imageryLayers.remove(sarLayerRef.current, true);
+        if (!sarLayerHostRef.current.isDestroyed?.()) {
+          sarLayerHostRef.current.remove(sarLayerRef.current, true);
+        }
       } catch {
         // ignore if already destroyed
       }
       sarLayerRef.current = null;
+      sarLayerHostRef.current = null;
     }
 
     const rMeters = Math.max(800, radiusM);
@@ -262,7 +276,11 @@ export default function GodsEye3D({
     const cosLat = Math.max(0.1, Math.cos((lat * Math.PI) / 180));
     const lngOffset = rMeters / (111320 * cosLat);
 
-    if (cloudFreeUrl && viewer.scene.globe.show) {
+    const tilesetLayers =
+      meshStatus === "google3d" ? googleTilesetRef.current?.imageryLayers : null;
+    const hostLayers = tilesetLayers ?? (viewer.scene.globe.show ? viewer.imageryLayers : null);
+
+    if (cloudFreeUrl && hostLayers) {
       try {
         const provider = new Cesium.SingleTileImageryProvider({
           url: cloudFreeUrl,
@@ -273,9 +291,11 @@ export default function GodsEye3D({
             lat + latOffset
           ),
         });
-        const layer = viewer.imageryLayers.addImageryProvider(provider);
+        const layer = new Cesium.ImageryLayer(provider);
         layer.alpha = 0.85;
+        hostLayers.add(layer);
         sarLayerRef.current = layer;
+        sarLayerHostRef.current = hostLayers;
       } catch {
         // CORS or invalid preview URL is safely ignored on 3D overlay
       }
