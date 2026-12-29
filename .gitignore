@@ -17,3 +17,7 @@ aether-sar-gee-*.json
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Generated demo media
+antariksh_os_insta_reel.mp4
+
