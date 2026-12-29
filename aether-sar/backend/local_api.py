@@ -134,7 +134,7 @@ def _fetch_live_scenes_sync(
     date_end: str,
     prefer_cloudy: bool = False,
     radius_m: int = 5000,
-) -> tuple[str, str, str, str, str | None]:
+) -> tuple[str, str, str, str, str | None, str | None, str | None]:
     import ee
 
     ensure_gee()
@@ -194,6 +194,12 @@ def _fetch_live_scenes_sync(
         )
     else:
         s2 = pick_image(
+            "COPERNICUS/S2_SR_HARMONIZED",
+            [ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 15)],
+            s2_bands,
+            "system:time_start",
+            False,
+        ) or pick_image(
             "COPERNICUS/S2_SR_HARMONIZED",
             [ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 100)],
             s2_bands,
@@ -272,25 +278,35 @@ def _fetch_live_scenes_sync(
             logging.warning("Seasonal clear-sky prior unavailable", exc_info=True)
         return None
 
+    def _safe_img_date(img) -> str | None:
+        try:
+            return str(img.date().format("yyyy-MM-dd").getInfo())
+        except Exception:
+            return None
+
     sar_vis = s1.visualize(bands=["VV"], min=-20, max=0, palette=["000000", "ffffff"])
     sar2_vis = s1_dual.visualize(bands=["VV", "VH"], min=-25, max=0) if s1_dual is not None else None
     opt_vis = s2.visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
     cld_vis = cloud_prob.visualize(min=0, max=1, palette=["000000", "ffffff"])
 
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=7) as pool:
         f_sar = pool.submit(sar_vis.getThumbURL, thumb_params)
         f_sar2 = pool.submit(sar2_vis.getThumbURL, thumb_params) if sar2_vis is not None else None
         f_opt = pool.submit(opt_vis.getThumbURL, thumb_params)
         f_cld = pool.submit(cld_vis.getThumbURL, mask_params)
         f_clr = pool.submit(fetch_clear_prior_url)
+        f_s1_date = pool.submit(_safe_img_date, s1)
+        f_s2_date = pool.submit(_safe_img_date, s2)
 
         sar_url = f_sar.result()
         sar_model_url = f_sar2.result() if f_sar2 is not None else sar_url
         optical_url = f_opt.result()
         cloud_mask_url = f_cld.result()
         clear_prior_url = f_clr.result()
+        s1_date = f_s1_date.result()
+        s2_date = f_s2_date.result()
 
-    return sar_url, sar_model_url, optical_url, cloud_mask_url, clear_prior_url
+    return sar_url, sar_model_url, optical_url, cloud_mask_url, clear_prior_url, s1_date, s2_date
 
 
 def _fetch_alpha_earth_insights(ee, point, region, radius_m: int) -> dict | None:
@@ -606,6 +622,8 @@ async def fetch_live(
         )
         sar_url, sar_model_url, optical_url, cloud_mask_url = scene_tuple[:4]
         clear_prior_url = scene_tuple[4] if len(scene_tuple) > 4 else None
+        sar_date = scene_tuple[5] if len(scene_tuple) > 5 else None
+        optical_date = scene_tuple[6] if len(scene_tuple) > 6 else None
     except HTTPException:
         raise
     except TimeoutError as exc:
@@ -642,6 +660,8 @@ async def fetch_live(
             "mode": result["mode"] + " (live fetch)",
             "sar_url": sar_url,
             "optical_url": optical_url,
+            "sar_date": sar_date,
+            "optical_date": optical_date,
             "lat": req.lat,
             "lng": req.lng,
             "buffer_km": round(req.radius_m / 1000.0, 2),

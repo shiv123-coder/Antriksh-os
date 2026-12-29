@@ -74,6 +74,8 @@ interface CloudRemovalResult {
   cloud_free_url: string;
   uncertainty_url?: string;
   mode?: string;
+  sar_date?: string | null;
+  optical_date?: string | null;
   radius_m?: number;
   buffer_km?: number;
 }
@@ -905,6 +907,14 @@ export default function AetherSarPage() {
                       <p className="text-[13px] text-[#4b5565]">
                         Compare cloudy optical input with radar-fused reconstruction
                       </p>
+                      {(result.sar_date || result.optical_date) && (
+                        <p className="mt-1 text-[11px] font-mono text-[#6b7487]">
+                          Latest orbital pass ·{" "}
+                          {result.sar_date ? `SAR ${result.sar_date}` : ""}
+                          {result.sar_date && result.optical_date ? " · " : ""}
+                          {result.optical_date ? `Optical ${result.optical_date}` : ""}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <button

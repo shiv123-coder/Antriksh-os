@@ -368,9 +368,44 @@ class ConcurrencyAndRegionTests(unittest.TestCase):
         mask = np.zeros((128, 128), dtype=np.float32)
         mask[16:112, 16:112] = 1.0
         out = _laplacian_pyramid_blend(fg, bg, mask)
+        self.assertTrue(out.shape == (128, 128, 3))
         self.assertTrue(np.all(out >= 0.0) and np.all(out <= 1.0))
         self.assertGreater(float(out[:4, :4].mean()), 0.75)
         self.assertLess(float(out[56:72, 56:72].mean()), 0.25)
+
+    def test_fetch_live_forwards_satellite_capture_dates(self):
+        local_api.app.dependency_overrides[local_api.get_rate_limited_user] = lambda: FirebaseUser(
+            uid="test-user", email="tester@antrikshos.xyz", is_admin=False
+        )
+
+        async def fake_infer(sar_url, optical_url, user_id, clear_url=None, sar_model_url=None, cloud_mask_url=None):
+            return {
+                "run_id": "run123",
+                "cloud_free_url": "https://cdn.example.com/cf.png",
+                "uncertainty_url": "https://cdn.example.com/unc.png",
+                "mode": "model",
+            }
+
+        seven_tuple = (
+            "https://earthengine.googleapis.com/sar.png",
+            "https://earthengine.googleapis.com/sarm.png",
+            "https://earthengine.googleapis.com/opt.png",
+            "https://earthengine.googleapis.com/msk.png",
+            None,
+            "2026-12-26",
+            "2026-12-24",
+        )
+        with patch.object(local_api, "_fetch_live_scenes_sync", return_value=seven_tuple), patch.object(
+            local_api, "run_inference", side_effect=fake_infer
+        ):
+            res = self.client.post(
+                "/api/fetch_live",
+                json={"lat": 18.5204, "lng": 73.8567, "date_start": "2026-11-29", "date_end": "2026-12-29", "radius_m": 1200},
+            )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["sar_date"], "2026-12-26")
+        self.assertEqual(body["optical_date"], "2026-12-24")
 
 
 if __name__ == "__main__":
