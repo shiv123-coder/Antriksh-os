@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import local_api  # noqa: E402
 from app.auth.firebase_auth import FirebaseUser  # noqa: E402
-from app.services.inference_service import _fuse_with_clear_optical  # noqa: E402
+from app.services.inference_service import _fuse_with_clear_optical, _laplacian_pyramid_blend  # noqa: E402
 from app.utils.security import RateLimiter  # noqa: E402
 from models.upscaler import MAX_UPSCALE_DIM, enhance_image_base64  # noqa: E402
 
@@ -361,6 +361,16 @@ class ConcurrencyAndRegionTests(unittest.TestCase):
         self.assertEqual(fused.shape, gt.shape)
         self.assertTrue(np.isfinite(fused).all())
         self.assertLess(float(np.mean(np.abs(fused - gt))), float(np.mean(np.abs(cloudy - gt))))
+
+    def test_laplacian_pyramid_blend_preserves_clear_region_and_bounds(self):
+        fg = np.full((128, 128, 3), 0.2, dtype=np.float32)
+        bg = np.full((128, 128, 3), 0.8, dtype=np.float32)
+        mask = np.zeros((128, 128), dtype=np.float32)
+        mask[16:112, 16:112] = 1.0
+        out = _laplacian_pyramid_blend(fg, bg, mask)
+        self.assertTrue(np.all(out >= 0.0) and np.all(out <= 1.0))
+        self.assertGreater(float(out[:4, :4].mean()), 0.75)
+        self.assertLess(float(out[56:72, 56:72].mean()), 0.25)
 
 
 if __name__ == "__main__":

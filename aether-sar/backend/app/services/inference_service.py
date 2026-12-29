@@ -178,6 +178,29 @@ def _sharpen_cloud_infill(image: np.ndarray, cloud_mask: np.ndarray) -> np.ndarr
     return np.clip((1.0 - w) * image + w * sharp, 0.0, 1.0)
 
 
+def _blur_array(arr: np.ndarray, radius: float) -> np.ndarray:
+    """Apply PIL Gaussian blur on [0, 1] float32 gray [H, W] or RGB [H, W, 3] arrays."""
+    clipped = np.clip(arr, 0.0, 1.0)
+    mode = "L" if clipped.ndim == 2 else "RGB"
+    img = Image.fromarray((clipped * 255.0).astype(np.uint8), mode=mode)
+    return np.asarray(img.filter(ImageFilter.GaussianBlur(radius=radius)), dtype=np.float32) / 255.0
+
+
+def _laplacian_pyramid_blend(foreground: np.ndarray, background: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Multi-scale 3-band Gaussian/Laplacian blend for seamless cloud borders."""
+    fg_g1, fg_g2 = _blur_array(foreground, 2.0), _blur_array(foreground, 8.0)
+    bg_g1, bg_g2 = _blur_array(background, 2.0), _blur_array(background, 8.0)
+
+    m0 = np.clip((mask - 0.10) / 0.85, 0.0, 1.0)[..., np.newaxis]
+    m1 = _blur_array(mask, 3.0)[..., np.newaxis]
+    m2 = _blur_array(mask, 9.0)[..., np.newaxis]
+
+    fine = (foreground - fg_g1) * m0 + (background - bg_g1) * (1.0 - m0)
+    mid = (fg_g1 - fg_g2) * m1 + (bg_g1 - bg_g2) * (1.0 - m1)
+    coarse = fg_g2 * m2 + bg_g2 * (1.0 - m2)
+    return np.clip(fine + mid + coarse, 0.0, 1.0)
+
+
 def _fuse_with_clear_optical(
     pred_rgb: np.ndarray,
     optical: np.ndarray,
@@ -185,8 +208,8 @@ def _fuse_with_clear_optical(
     sar: np.ndarray | None = None,
     clear_optical: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Preserve crisp clear-sky pixels and fuse season-aligned SAR-modulated infill into clouds."""
-    clear = cloud_mask < 0.15
+    """Preserve crisp clear-sky pixels and pyramid-blend season-aligned SAR-modulated infill into clouds."""
+    clear = cloud_mask < 0.12
     has_clear = float(clear.mean()) >= 0.12
     matched = pred_rgb.copy()
     ref_img = optical if has_clear else clear_optical
@@ -194,7 +217,7 @@ def _fuse_with_clear_optical(
     if ref_img is not None:
         for c in range(3):
             shift = float(np.median(ref_img[..., c][ref_mask]) - np.median(pred_rgb[..., c][ref_mask]))
-            matched[..., c] = np.clip(pred_rgb[..., c] + 0.85 * shift, 0.0, 1.0)
+            matched[..., c] = np.clip(pred_rgb[..., c] + 0.9 * shift, 0.0, 1.0)
 
     infill = matched
     if clear_optical is not None:
@@ -203,32 +226,28 @@ def _fuse_with_clear_optical(
             for c in range(3):
                 src_vals = clear_optical[..., c][clear]
                 dst_vals = optical[..., c][clear]
-                src_std = max(float(np.std(src_vals)), 1e-3)
-                dst_std = float(np.std(dst_vals))
-                gain = float(np.clip(dst_std / src_std, 0.65, 1.5))
-                src_med = float(np.median(src_vals))
-                dst_med = float(np.median(dst_vals))
+                gain = float(np.clip(float(np.std(dst_vals)) / max(float(np.std(src_vals)), 1e-3), 0.7, 1.45))
                 aligned_prior[..., c] = np.clip(
-                    (clear_optical[..., c] - src_med) * gain + dst_med, 0.0, 1.0
+                    (clear_optical[..., c] - float(np.median(src_vals))) * gain + float(np.median(dst_vals)),
+                    0.0,
+                    1.0,
                 )
 
-        prior_pil = Image.fromarray((aligned_prior * 255.0).astype(np.uint8), mode="RGB")
-        prior_low = np.asarray(prior_pil.filter(ImageFilter.GaussianBlur(radius=2.5)), dtype=np.float32) / 255.0
-        prior_detail = aligned_prior - prior_low
+        prior_detail = aligned_prior - _blur_array(aligned_prior, 2.0)
 
         sar_mod: np.ndarray | float = 1.0
         if sar is not None:
-            sar_pil = Image.fromarray((np.clip(sar[..., 0], 0.0, 1.0) * 255.0).astype(np.uint8), mode="L")
-            sar_smooth = np.asarray(sar_pil.filter(ImageFilter.GaussianBlur(radius=1.2)), dtype=np.float32) / 255.0
+            sar_smooth = _blur_array(sar[..., 0], 1.0)
             sar_gain = sar_smooth / max(float(np.median(sar_smooth)), 0.15)
-            sar_mod = np.clip(0.90 + 0.10 * sar_gain, 0.88, 1.12)[..., np.newaxis]
+            sar_mod = np.clip(0.92 + 0.08 * sar_gain, 0.90, 1.10)[..., np.newaxis]
 
         infill = np.clip(
-            (0.20 * matched + 0.80 * aligned_prior) * sar_mod + 0.25 * prior_detail, 0.0, 1.0
+            (0.18 * matched + 0.82 * aligned_prior) * sar_mod + 0.30 * prior_detail,
+            0.0,
+            1.0,
         )
 
-    alpha = cloud_mask[..., np.newaxis]
-    fused = np.clip((1.0 - alpha) * optical + alpha * infill, 0.0, 1.0)
+    fused = _laplacian_pyramid_blend(infill, optical, cloud_mask)
     return _sharpen_cloud_infill(fused, cloud_mask)
 
 

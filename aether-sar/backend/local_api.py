@@ -224,12 +224,31 @@ def _fetch_live_scenes_sync(
         try:
             from datetime import timedelta
 
-            prior_start = (date.fromisoformat(date_end) - timedelta(days=240)).isoformat()
+            end_d = date.fromisoformat(date_end)
+            prior_start = (end_d - timedelta(days=240)).isoformat()
+            seasonal_start = (end_d - timedelta(days=540)).isoformat()
+            m_start = ((end_d.month - 3) % 12) + 1
+            m_end = ((end_d.month + 1) % 12) + 1
 
             def mask_s2_clouds(img):
                 img_scl = img.select("SCL")
-                clear = img.select("MSK_CLDPRB").lt(20).And(img_scl.neq(3)).And(img_scl.lt(8))
+                clear = img.select("MSK_CLDPRB").lt(15).And(img_scl.neq(3)).And(img_scl.lt(8))
                 return img.select(["B4", "B3", "B2"]).updateMask(clear)
+
+            vis_cfg = {"bands": ["B4", "B3", "B2"], "min": 200, "max": 2350, "gamma": 1.18}
+
+            seasonal_col = (
+                ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
+                .filterBounds(point)
+                .filterDate(seasonal_start, date_end)
+                .filter(ee.Filter.calendarRange(m_start, m_end, "month"))
+                .filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 45))
+                .sort("CLOUDY_PIXEL_PERCENTAGE", True)
+                .limit(6)
+                .map(mask_s2_clouds)
+            )
+            if seasonal_col.limit(1).size().getInfo() > 0:
+                return seasonal_col.median().visualize(**vis_cfg).getThumbURL(thumb_params)
 
             base_prior = (
                 ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
@@ -240,12 +259,7 @@ def _fetch_live_scenes_sync(
                 "system:time_start", False
             )
             if crisp_col.limit(1).size().getInfo() > 0:
-                return (
-                    crisp_col.first()
-                    .select(["B4", "B3", "B2"])
-                    .visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
-                    .getThumbURL(thumb_params)
-                )
+                return crisp_col.first().select(["B4", "B3", "B2"]).visualize(**vis_cfg).getThumbURL(thumb_params)
             limited_col = (
                 base_prior.filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 45))
                 .sort("CLOUDY_PIXEL_PERCENTAGE", True)
@@ -253,11 +267,7 @@ def _fetch_live_scenes_sync(
                 .map(mask_s2_clouds)
             )
             if limited_col.limit(1).size().getInfo() > 0:
-                return (
-                    limited_col.median()
-                    .visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
-                    .getThumbURL(thumb_params)
-                )
+                return limited_col.median().visualize(**vis_cfg).getThumbURL(thumb_params)
         except Exception:
             logging.warning("Seasonal clear-sky prior unavailable", exc_info=True)
         return None

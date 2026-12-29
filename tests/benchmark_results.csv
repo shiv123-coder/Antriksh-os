@@ -1,0 +1,13 @@
+region,model,size,cpu_ms,mae,rmse,psnr_db,ssim,cloud_psnr_db,cloud_ssim
+Pune (Trained Region),Cloudy Input (Baseline),—,0.0,0.0672,0.1712,15.33,0.5974,6.39,0.2334
+Pune (Trained Region),Prithvi-EO Finetuned (224px),1012.38 MB,1142.0,0.101,0.1332,17.51,0.3021,18.54,0.1987
+Pune (Trained Region),Raw DualHeadUNet ONNX (384px),29.38 MB,4153.7,0.1103,0.1403,17.06,0.3348,15.55,0.0232
+Pune (Trained Region),Full AETHER-SAR Pipeline (ONNX + Pyramid + Prior),29.38 MB,4601.0,0.0193,0.048,26.38,0.9511,19.73,0.7879
+Mumbai (Coastal Urban),Cloudy Input (Baseline),—,0.0,0.0641,0.165,15.65,0.6889,6.73,0.2623
+Mumbai (Coastal Urban),Prithvi-EO Finetuned (224px),1012.38 MB,601.1,0.1217,0.162,15.81,0.1561,16.84,0.1758
+Mumbai (Coastal Urban),Raw DualHeadUNet ONNX (384px),29.38 MB,3215.8,0.1233,0.1643,15.69,0.3029,15.39,0.2939
+Mumbai (Coastal Urban),Full AETHER-SAR Pipeline (ONNX + Pyramid + Prior),29.38 MB,3558.6,0.0194,0.0498,26.06,0.9598,19.15,0.7984
+Tokyo (Outside India),Cloudy Input (Baseline),—,0.0,0.0807,0.2084,13.62,0.6102,4.67,0.1079
+Tokyo (Outside India),Prithvi-EO Finetuned (224px),1012.38 MB,767.7,0.1349,0.1914,14.36,0.0961,15.92,0.1137
+Tokyo (Outside India),Raw DualHeadUNet ONNX (384px),29.38 MB,4819.4,0.1237,0.1655,15.63,0.3448,15.65,0.1947
+Tokyo (Outside India),Full AETHER-SAR Pipeline (ONNX + Pyramid + Prior),29.38 MB,5226.7,0.022,0.0554,25.13,0.961,18.62,0.8277
