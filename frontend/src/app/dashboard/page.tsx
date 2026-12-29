@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
+import { useAuth } from "@/context/AuthContext";
 import { Satellite, Activity, Layers, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import createGlobe, { type Marker } from "cobe";
@@ -62,7 +63,7 @@ const MODULES = [
   },
 ];
 
-const lngToPhi = (lng: number) => -((lng * Math.PI) / 180) + Math.PI / 2;
+const lngToPhi = (lng: number) => -Math.PI / 2 - (lng * Math.PI) / 180;
 
 const STATION_MARKERS: Marker[] = STATIONS.map((s, idx) => ({
   location: s.coords,
@@ -71,6 +72,8 @@ const STATION_MARKERS: Marker[] = STATIONS.map((s, idx) => ({
 
 export default function DashboardPage() {
   const apiUrl = process.env.NEXT_PUBLIC_AETHER_API_URL || "http://localhost:8000";
+  const { user, role, loading: authLoading } = useAuth();
+  const globeReady = !authLoading && Boolean(user && role);
 
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
   const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "waking" | "offline">("checking");
@@ -151,14 +154,14 @@ export default function DashboardPage() {
   }, [selectedStation]);
 
   useEffect(() => {
-    if (!canvasRef.current) return;
+    if (!globeReady || !canvasRef.current) return;
     let phi = targetPhiRef.current;
     let frameId = 0;
 
     const globe = createGlobe(canvasRef.current, {
       devicePixelRatio: 2,
-      width: 1100,
-      height: 1100,
+      width: 960,
+      height: 960,
       phi,
       theta: 0.25,
       dark: 0,
@@ -179,9 +182,10 @@ export default function DashboardPage() {
     });
 
     const tick = () => {
-      const diff = targetPhiRef.current - phi;
-      phi += diff * 0.06 + 0.0012;
-      targetPhiRef.current += 0.0012;
+      const rawDiff = targetPhiRef.current - phi;
+      const shortest = Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff));
+      phi += shortest * 0.08 + 0.001;
+      targetPhiRef.current += 0.001;
       globe.update({ phi, markers: markersRef.current });
       frameId = window.requestAnimationFrame(tick);
     };
@@ -191,7 +195,7 @@ export default function DashboardPage() {
       window.cancelAnimationFrame(frameId);
       globe.destroy();
     };
-  }, []);
+  }, [globeReady]);
 
   const topQuakes = [...(telemetry?.earthquakes ?? [])]
     .sort((a, b) => b.time - a.time)
@@ -303,11 +307,13 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="relative flex-1 min-h-[340px] sm:min-h-[400px] rounded-xl bg-[#f5f7fa] border border-[var(--hairline)] flex items-center justify-center overflow-hidden">
-              <canvas
-                ref={canvasRef}
-                style={{ width: "100%", height: "100%", maxWidth: 480, maxHeight: 480, objectFit: "contain" }}
-              />
+            <div className="relative flex-1 min-h-[340px] sm:min-h-[420px] rounded-xl bg-[#f5f7fa] border border-[var(--hairline)] flex items-center justify-center overflow-hidden p-4">
+              <div className="w-[320px] sm:w-[420px] max-w-full aspect-square">
+                <canvas
+                  ref={canvasRef}
+                  style={{ width: "100%", height: "100%" }}
+                />
+              </div>
               <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between px-3.5 py-2 rounded-lg bg-[#ffffff]/90 backdrop-blur-sm border border-[var(--hairline)] text-[12px]">
                 <span className="text-[#4b5565]">
                   Station <span className="font-medium text-[#111827]">{selectedStation.label}</span>

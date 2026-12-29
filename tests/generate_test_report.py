@@ -14,7 +14,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from e2e_live_suite import BACKEND_URL, FRONTEND_URL, _http_call  # noqa: E402
+from e2e_live_suite import BACKEND_URL, FRONTEND_URL, _http_call, warm_backend  # noqa: E402
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND_PYTHON = os.path.join(ROOT_DIR, "aether-sar", "backend", ".venv", "Scripts", "python.exe")
@@ -60,6 +60,7 @@ print(json.dumps({"ok": res.wasSuccessful(), "records": records}))
 
 
 def run_live_auth_cases():
+    warm_backend()
     endpoints = [
         ("/api/fetch_live", {"lat": 35.6762, "lng": 139.6503, "date_start": "2026-11-01", "date_end": "2026-12-01"}),
         ("/api/analyze_land", {"lat": 51.5074, "lng": -0.1278, "date_start": "2026-11-01", "date_end": "2026-12-01"}),
@@ -200,11 +201,12 @@ def run_browser_ui_cases():
                 )
 
             t0 = time.perf_counter()
-            page.goto(f"{FRONTEND_URL}/", wait_until="networkidle", timeout=25000)
+            page.goto(f"{FRONTEND_URL}/", wait_until="domcontentloaded", timeout=25000)
+            page.wait_for_selector("input[type='email']", timeout=15000)
             page.fill("input[type='email']", "wrong.user@antrikshos.invalid")
             page.fill("input[type='password']", "WrongPass@1234")
             page.click("button[type='submit']")
-            page.wait_for_timeout(3000)
+            page.get_by_text("Invalid email or password.").wait_for(timeout=10000)
             ms = round((time.perf_counter() - t0) * 1000)
             has_err = "Invalid email or password." in page.inner_text("body")
             ok = has_err and page.url.rstrip("/") == FRONTEND_URL
@@ -221,7 +223,8 @@ def run_browser_ui_cases():
             )
 
             t0 = time.perf_counter()
-            page.goto(f"{FRONTEND_URL}/register", wait_until="networkidle", timeout=25000)
+            page.goto(f"{FRONTEND_URL}/register", wait_until="domcontentloaded", timeout=25000)
+            page.wait_for_selector("input[type='email']", timeout=15000)
             page.fill("input[type='email']", "invalid.signup@antrikshos.invalid")
             pw = page.locator("input[type='password']").first
             pw.fill("short1")

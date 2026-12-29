@@ -13,7 +13,13 @@ FRONTEND_URL = os.environ.get("ANTARIKSH_FRONTEND_URL", "https://www.antrikshos.
 BACKEND_URL = os.environ.get("ANTARIKSH_BACKEND_URL", "https://antariksh-os-api.onrender.com").rstrip("/")
 
 
-def _http_call(url: str, method: str = "GET", payload: dict | None = None, headers: dict | None = None):
+def _http_call(
+    url: str,
+    method: str = "GET",
+    payload: dict | None = None,
+    headers: dict | None = None,
+    timeout: int = 60,
+):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req_headers = {"User-Agent": "antriksh-os-e2e/1.0"}
     if payload is not None:
@@ -22,7 +28,7 @@ def _http_call(url: str, method: str = "GET", payload: dict | None = None, heade
         req_headers.update(headers)
     req = urllib.request.Request(url, data=data, method=method, headers=req_headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         raw = err.read().decode("utf-8", errors="ignore")
@@ -33,7 +39,14 @@ def _http_call(url: str, method: str = "GET", payload: dict | None = None, heade
         return err.code, body
 
 
+def warm_backend():
+    """Wake Render Free tier before firing concurrent auth probes."""
+    status, _ = _http_call(f"{BACKEND_URL}/api/health", timeout=80)
+    assert status == 200, f"Backend health check returned {status}"
+
+
 def test_simultaneous_wrong_credentials_rejected_all_endpoints():
+    warm_backend()
     protected_calls = [
         ("/api/fetch_live", {"lat": 35.6762, "lng": 139.6503, "date_start": "2026-11-01", "date_end": "2026-12-01"}),
         ("/api/analyze_land", {"lat": 51.5074, "lng": -0.1278, "date_start": "2026-11-01", "date_end": "2026-12-01"}),
@@ -100,17 +113,19 @@ def test_ui_unauthenticated_guards_and_wrong_credentials_browser():
                 assert page.url.rstrip("/") == FRONTEND_URL, f"{protected} did not redirect: {page.url}"
 
             # Wrong-credential sign-in rejected cleanly on /
-            page.goto(f"{FRONTEND_URL}/", wait_until="networkidle", timeout=25000)
+            page.goto(f"{FRONTEND_URL}/", wait_until="domcontentloaded", timeout=25000)
+            page.wait_for_selector("input[type='email']", timeout=15000)
             page.fill("input[type='email']", "wrong.user@antrikshos.invalid")
             page.fill("input[type='password']", "WrongPass@1234")
             page.click("button[type='submit']")
-            page.wait_for_timeout(3000)
+            page.get_by_text("Invalid email or password.").wait_for(timeout=10000)
             body_text = page.inner_text("body")
             assert "Invalid email or password." in body_text, f"Missing login error banner: {body_text[:300]}"
             assert page.url.rstrip("/") == FRONTEND_URL
 
             # Registration client validation rejects short passwords (<8 chars) & stays on /register
-            page.goto(f"{FRONTEND_URL}/register", wait_until="networkidle", timeout=25000)
+            page.goto(f"{FRONTEND_URL}/register", wait_until="domcontentloaded", timeout=25000)
+            page.wait_for_selector("input[type='email']", timeout=15000)
             page.fill("input[type='email']", "invalid.signup@antrikshos.invalid")
             pw = page.locator("input[type='password']").first
             pw.fill("short1")
