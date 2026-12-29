@@ -7,10 +7,10 @@ import {
   initializeAuth,
   type Auth,
 } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, type Firestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "REDACTED_GOOGLE_API_KEY",
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "antariksh-os.firebaseapp.com",
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "antariksh-os",
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "antariksh-os.firebasestorage.app",
@@ -19,10 +19,17 @@ const firebaseConfig = {
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-3JVV277FEC",
 };
 
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+const app = getApps().length
+  ? getApp()
+  : firebaseConfig.apiKey
+    ? initializeApp(firebaseConfig)
+    : null;
 
 // Prefer localStorage over IndexedDB so browsers with blocked/corrupted IDB stay signed in.
 function initClientAuth(): Auth {
+  if (!app) {
+    return {} as Auth;
+  }
   if (typeof window === "undefined") {
     return getAuth(app);
   }
@@ -40,6 +47,6 @@ function initClientAuth(): Auth {
 }
 
 const auth = initClientAuth();
-const db = getFirestore(app);
+const db = app ? getFirestore(app) : ({} as Firestore);
 
 export { app, auth, db };
