@@ -194,17 +194,37 @@ def _fetch_live_scenes_sync(
                     .reduceRegion(reducer=ee.Reducer.mean(), geometry=region, scale=60, bestEffort=True)
                     .get("MSK_CLDPRB")
                 )
-                return img.set("_local_cloud", ee.Algorithms.If(mean_cld, mean_cld, -1))
+                cld = ee.Number(ee.Algorithms.If(mean_cld, mean_cld, -1))
+                # Prefer 20%-78% broken clouds (visible clouds + ground) over clear decoys and 100% solid whiteouts.
+                fit = ee.Algorithms.If(
+                    cld.lt(0),
+                    -1,
+                    ee.Algorithms.If(
+                        cld.lt(20),
+                        cld,
+                        ee.Algorithms.If(
+                            cld.lte(78),
+                            ee.Number(100).subtract(cld.subtract(55).abs()),
+                            ee.Number(60).subtract(cld.subtract(78).multiply(0.8)),
+                        ),
+                    ),
+                )
+                return img.set("_cloud_fit", fit)
 
-            # Score up to 8 cloudiest tile candidates by actual cloud cover inside the target AOI.
-            return (
-                pool.sort("CLOUDY_PIXEL_PERCENTAGE", False)
-                .limit(8)
+            # Evaluate recent/candidate passes and resolve winning asset ID so thumb URLs stay lightweight.
+            best = (
+                pool.sort("system:time_start", False)
+                .limit(12)
                 .map(_score_local)
                 .select(s2_bands)
-                .sort("_local_cloud", False)
+                .sort("_cloud_fit", False)
                 .first()
             )
+            try:
+                picked_id = best.get("system:id").getInfo()
+                return ee.Image(picked_id) if picked_id else best
+            except Exception:
+                return best
 
         s2 = _pick_locally_cloudiest_s2()
     else:
@@ -301,13 +321,24 @@ def _fetch_live_scenes_sync(
 
     sar_vis = s1.visualize(bands=["VV"], min=-20, max=0, palette=["000000", "ffffff"])
     sar2_vis = s1_dual.visualize(bands=["VV", "VH"], min=-25, max=0) if s1_dual is not None else None
-    opt_vis = s2.visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
+    opt_model_vis = s2.visualize(bands=["B4", "B3", "B2"], min=200, max=2350, gamma=1.18)
+    try:
+        # Keep clear surface <= 2300 at calibrated colors while compressing thick clouds (2300..9000) so dense overcast stays textured.
+        rgb = s2.select(["B4", "B3", "B2"])
+        cloud_hi = rgb.visualize(bands=["B4", "B3", "B2"], min=-24000, max=9000)
+        cloud_blend = rgb.reduce(ee.Reducer.mean()).subtract(2300).divide(2200).clamp(0, 1)
+        opt_ui_vis = opt_model_vis.blend(cloud_hi.updateMask(cloud_blend))
+    except Exception:
+        opt_ui_vis = opt_model_vis
     cld_vis = cloud_prob.visualize(min=0, max=1, palette=["000000", "ffffff"])
 
-    with ThreadPoolExecutor(max_workers=7) as pool:
+    with ThreadPoolExecutor(max_workers=8) as pool:
         f_sar = pool.submit(sar_vis.getThumbURL, thumb_params)
         f_sar2 = pool.submit(sar2_vis.getThumbURL, thumb_params) if sar2_vis is not None else None
-        f_opt = pool.submit(opt_vis.getThumbURL, thumb_params)
+        f_opt = pool.submit(opt_ui_vis.getThumbURL, thumb_params)
+        f_opt_model = (
+            pool.submit(opt_model_vis.getThumbURL, thumb_params) if opt_ui_vis is not opt_model_vis else None
+        )
         f_cld = pool.submit(cld_vis.getThumbURL, mask_params)
         f_clr = pool.submit(fetch_clear_prior_url)
         f_s1_date = pool.submit(_safe_img_date, s1)
@@ -316,12 +347,13 @@ def _fetch_live_scenes_sync(
         sar_url = f_sar.result()
         sar_model_url = f_sar2.result() if f_sar2 is not None else sar_url
         optical_url = f_opt.result()
+        optical_model_url = f_opt_model.result() if f_opt_model is not None else optical_url
         cloud_mask_url = f_cld.result()
         clear_prior_url = f_clr.result()
         s1_date = f_s1_date.result()
         s2_date = f_s2_date.result()
 
-    return sar_url, sar_model_url, optical_url, cloud_mask_url, clear_prior_url, s1_date, s2_date
+    return sar_url, sar_model_url, optical_url, cloud_mask_url, clear_prior_url, s1_date, s2_date, optical_model_url
 
 
 def _fetch_alpha_earth_insights(ee, point, region, radius_m: int) -> dict | None:
@@ -639,6 +671,7 @@ async def fetch_live(
         clear_prior_url = scene_tuple[4] if len(scene_tuple) > 4 else None
         sar_date = scene_tuple[5] if len(scene_tuple) > 5 else None
         optical_date = scene_tuple[6] if len(scene_tuple) > 6 else None
+        optical_model_url = scene_tuple[7] if len(scene_tuple) > 7 else optical_url
     except HTTPException:
         raise
     except TimeoutError as exc:
@@ -659,7 +692,7 @@ async def fetch_live(
             result = await asyncio.wait_for(
                 run_inference(
                     sar_url=sar_url,
-                    optical_url=optical_url,
+                    optical_url=optical_model_url,
                     user_id=user.uid,
                     clear_url=clear_prior_url,
                     sar_model_url=sar_model_url,

@@ -450,9 +450,29 @@ class ConcurrencyAndRegionTests(unittest.TestCase):
             def date(self):
                 return SimpleNamespace(format=lambda _fmt: SimpleNamespace(getInfo=lambda: self.cap_date))
 
+            def get(self, prop):
+                return SimpleNamespace(getInfo=lambda: f"COPERNICUS/S2_SR_HARMONIZED/{self.label}" if prop == "system:id" else self.props.get(prop))
+
         s1_img = _SceneImg("s1_dec18", 0.0, 0.0, "2026-12-18")
         decoy_s2 = _SceneImg("decoy_clear_aoi", 77.7, 0.5, "2026-12-14")
+        whiteout_s2 = _SceneImg("whiteout_aoi", 88.0, 100.0, "2026-12-10")
         real_cloudy_s2 = _SceneImg("real_cloudy_aoi", 67.8, 50.1, "2026-12-01")
+
+        class _Num(float):
+            def lt(self, other):
+                return _Num(1.0 if self < other else 0.0)
+
+            def lte(self, other):
+                return _Num(1.0 if self <= other else 0.0)
+
+            def subtract(self, other):
+                return _Num(float(self) - float(other))
+
+            def multiply(self, other):
+                return _Num(float(self) * float(other))
+
+            def abs(self):
+                return _Num(abs(float(self)))
 
         class _Col(_FakeEEExpr):
             def __init__(self, items):
@@ -492,6 +512,8 @@ class ConcurrencyAndRegionTests(unittest.TestCase):
                 return self.items[0] if self.items else None
 
         class _LocalScoreEE(_FakeEEModule):
+            Number = _Num
+
             class Filter(_FakeEEModule.Filter):
                 @staticmethod
                 def gte(prop, val):
@@ -523,10 +545,18 @@ class ConcurrencyAndRegionTests(unittest.TestCase):
                 def If(cond, true_val, false_val):
                     return true_val if cond else false_val
 
+            def Image(self, arg):
+                if isinstance(arg, str) and arg.startswith("COPERNICUS/S2_SR_HARMONIZED/"):
+                    label = arg.split("/")[-1]
+                    for it in (decoy_s2, whiteout_s2, real_cloudy_s2):
+                        if it.label == label:
+                            return it
+                return super().Image(arg)
+
             def ImageCollection(self, asset_id):
                 if "S1_GRD" in asset_id:
                     return _Col([s1_img])
-                return _Col([decoy_s2, real_cloudy_s2])
+                return _Col([decoy_s2, whiteout_s2, real_cloudy_s2])
 
         with patch.object(local_api, "ensure_gee"), patch.dict(sys.modules, {"ee": _LocalScoreEE()}):
             res = local_api._fetch_live_scenes_sync(18.5204, 73.8567, "2026-11-30", "2026-12-30", True, 1200)
