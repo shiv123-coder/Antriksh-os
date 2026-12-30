@@ -630,7 +630,7 @@ export default function AetherSarPage() {
                             : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
                           }`}
                       >
-                        Cloudiest 30d
+                        Cloudy 30d
                       </button>
                       <button
                         type="button"
@@ -645,7 +645,7 @@ export default function AetherSarPage() {
                             : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
                           }`}
                       >
-                        Monsoon clouds
+                        Monsoon
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
