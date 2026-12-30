@@ -137,6 +137,8 @@ export default function AetherSarPage() {
   const [compareView, setCompareView] = useState(false);
   const [comparePos, setComparePos] = useState(55);
   const [preferCloudy, setPreferCloudy] = useState(false);
+  const [windowPreset, setWindowPreset] = useState<"latest30" | "cloudy30" | "monsoon" | "custom">("latest30");
+  const [passLabel, setPassLabel] = useState("Latest orbital pass");
   const [radiusM, setRadiusM] = useState<800 | 1200 | 5000>(1200);
   const [activeRadiusM, setActiveRadiusM] = useState<number>(1200);
   const [lightbox, setLightbox] = useState<{
@@ -359,6 +361,15 @@ export default function AetherSarPage() {
 
       const data = await res.json();
       if (res.ok) {
+        setPassLabel(
+          windowPreset === "cloudy30"
+            ? "Cloudiest 30d pass"
+            : windowPreset === "monsoon"
+              ? "Monsoon window pass"
+              : preferCloudy
+                ? "Cloudy window pass"
+                : "Latest orbital pass"
+        );
         setResult(data);
         setActiveRadiusM(data.radius_m || (data.buffer_km ? data.buffer_km * 1000 : radiusM));
         if (landRes && landRes.ok) setLandAnalysis(await landRes.json());
@@ -581,43 +592,61 @@ export default function AetherSarPage() {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[13px] font-medium text-[#111827]">
-                        Acquisition window
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const now = new Date();
-                            const p30 = new Date(now);
-                            p30.setDate(now.getDate() - 30);
-                            setDateStart(fmt(p30));
-                            setDateEnd(fmt(now));
-                            setPreferCloudy(false);
-                          }}
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors ${!preferCloudy
-                              ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
-                              : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
-                            }`}
-                        >
-                          Latest 30d
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDateStart("2026-07-01");
-                            setDateEnd("2026-08-15");
-                            setPreferCloudy(true);
-                          }}
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors ${preferCloudy
-                              ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
-                              : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
-                            }`}
-                        >
-                          Monsoon clouds
-                        </button>
-                      </div>
+                    <span className="text-[13px] font-medium text-[#111827] block mb-1.5">
+                      Acquisition window
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5 mb-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const now = new Date();
+                          const p30 = new Date(now);
+                          p30.setDate(now.getDate() - 30);
+                          setDateStart(fmt(p30));
+                          setDateEnd(fmt(now));
+                          setPreferCloudy(false);
+                          setWindowPreset("latest30");
+                        }}
+                        className={`h-7 px-1.5 rounded-lg text-[11px] font-medium border whitespace-nowrap transition-colors ${windowPreset === "latest30"
+                            ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
+                            : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
+                          }`}
+                      >
+                        Latest 30d
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const now = new Date();
+                          const p30 = new Date(now);
+                          p30.setDate(now.getDate() - 30);
+                          setDateStart(fmt(p30));
+                          setDateEnd(fmt(now));
+                          setPreferCloudy(true);
+                          setWindowPreset("cloudy30");
+                        }}
+                        className={`h-7 px-1.5 rounded-lg text-[11px] font-medium border whitespace-nowrap transition-colors ${windowPreset === "cloudy30"
+                            ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
+                            : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
+                          }`}
+                      >
+                        Cloudiest 30d
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDateStart("2026-07-01");
+                          setDateEnd("2026-08-15");
+                          setPreferCloudy(true);
+                          setWindowPreset("monsoon");
+                        }}
+                        className={`h-7 px-1.5 rounded-lg text-[11px] font-medium border whitespace-nowrap transition-colors ${windowPreset === "monsoon"
+                            ? "bg-[#0066cc]/10 text-[#0066cc] border-[#0066cc]/30"
+                            : "bg-[#f5f7fa] text-[#4b5565] border-[var(--hairline)] hover:text-[#111827]"
+                          }`}
+                      >
+                        Monsoon clouds
+                      </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <input
@@ -625,7 +654,7 @@ export default function AetherSarPage() {
                         value={dateStart}
                         onChange={(e) => {
                           setDateStart(e.target.value);
-                          setPreferCloudy(false);
+                          setWindowPreset("custom");
                         }}
                         aria-label="Start date"
                         className="h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-2.5 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
@@ -635,7 +664,7 @@ export default function AetherSarPage() {
                         value={dateEnd}
                         onChange={(e) => {
                           setDateEnd(e.target.value);
-                          setPreferCloudy(false);
+                          setWindowPreset("custom");
                         }}
                         aria-label="End date"
                         className="h-9 bg-[#f5f7fa] border border-[var(--hairline-strong)] rounded-lg px-2.5 text-[13px] font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#0066cc] focus:bg-[#ffffff]"
@@ -909,7 +938,7 @@ export default function AetherSarPage() {
                       </p>
                       {(result.sar_date || result.optical_date) && (
                         <p className="mt-1 text-[11px] font-mono text-[#6b7487]">
-                          Latest orbital pass ·{" "}
+                          {passLabel} ·{" "}
                           {result.sar_date ? `SAR ${result.sar_date}` : ""}
                           {result.sar_date && result.optical_date ? " · " : ""}
                           {result.optical_date ? `Optical ${result.optical_date}` : ""}

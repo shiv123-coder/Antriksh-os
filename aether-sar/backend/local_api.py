@@ -176,22 +176,37 @@ def _fetch_live_scenes_sync(
     )
     s2_bands = ["B4", "B3", "B2", "MSK_CLDPRB", "SCL"]
     if prefer_cloudy:
-        s2 = pick_image(
-            "COPERNICUS/S2_SR_HARMONIZED",
-            [
-                ee.Filter.gte("CLOUDY_PIXEL_PERCENTAGE", 40),
-                ee.Filter.lte("CLOUDY_PIXEL_PERCENTAGE", 90),
-            ],
-            s2_bands,
-            "CLOUDY_PIXEL_PERCENTAGE",
-            False,
-        ) or pick_image(
-            "COPERNICUS/S2_SR_HARMONIZED",
-            [ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 100)],
-            s2_bands,
-            "CLOUDY_PIXEL_PERCENTAGE",
-            False,
-        )
+        def _pick_locally_cloudiest_s2():
+            base = ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED").filterBounds(point)
+            win = base.filterDate(date_start, date_end)
+            cand = win.filter(ee.Filter.gte("CLOUDY_PIXEL_PERCENTAGE", 25)).filter(
+                ee.Filter.lte("CLOUDY_PIXEL_PERCENTAGE", 92)
+            )
+            pool = cand if cand.limit(1).size().getInfo() > 0 else win
+            if pool.limit(1).size().getInfo() == 0:
+                pool = base.filterDate("2020-01-01", date_end).sort("system:time_start", False)
+                if pool.limit(1).size().getInfo() == 0:
+                    return None
+
+            def _score_local(img):
+                mean_cld = (
+                    img.select("MSK_CLDPRB")
+                    .reduceRegion(reducer=ee.Reducer.mean(), geometry=region, scale=60, bestEffort=True)
+                    .get("MSK_CLDPRB")
+                )
+                return img.set("_local_cloud", ee.Algorithms.If(mean_cld, mean_cld, -1))
+
+            # Score up to 8 cloudiest tile candidates by actual cloud cover inside the target AOI.
+            return (
+                pool.sort("CLOUDY_PIXEL_PERCENTAGE", False)
+                .limit(8)
+                .map(_score_local)
+                .select(s2_bands)
+                .sort("_local_cloud", False)
+                .first()
+            )
+
+        s2 = _pick_locally_cloudiest_s2()
     else:
         s2 = pick_image(
             "COPERNICUS/S2_SR_HARMONIZED",

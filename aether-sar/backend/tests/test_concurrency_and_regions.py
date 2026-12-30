@@ -407,6 +407,134 @@ class ConcurrencyAndRegionTests(unittest.TestCase):
         self.assertEqual(body["sar_date"], "2026-12-26")
         self.assertEqual(body["optical_date"], "2026-12-24")
 
+    def test_prefer_cloudy_picks_highest_local_aoi_cloud_cover(self):
+        class _SceneImg(_FakeEEExpr):
+            def __init__(self, label, tile_cld, local_cld, cap_date):
+                super().__init__(thumb=f"https://earthengine.googleapis.com/{label}.png")
+                self.label = label
+                self.tile_cld = tile_cld
+                self.local_cld = local_cld
+                self.cap_date = cap_date
+                self.props = {"CLOUDY_PIXEL_PERCENTAGE": tile_cld}
+
+            def select(self, *_):
+                return self
+
+            def divide(self, *_):
+                return self
+
+            def eq(self, *_):
+                return self
+
+            def Or(self, *_):
+                return self
+
+            def toFloat(self):
+                return self
+
+            def multiply(self, *_):
+                return self
+
+            def max(self, *_):
+                return self
+
+            def set(self, k, v):
+                clone = _SceneImg(self.label, self.tile_cld, self.local_cld, self.cap_date)
+                clone.props = dict(self.props)
+                clone.props[k] = v
+                return clone
+
+            def reduceRegion(self, **_):
+                return SimpleNamespace(get=lambda key: self.local_cld)
+
+            def date(self):
+                return SimpleNamespace(format=lambda _fmt: SimpleNamespace(getInfo=lambda: self.cap_date))
+
+        s1_img = _SceneImg("s1_dec18", 0.0, 0.0, "2026-12-18")
+        decoy_s2 = _SceneImg("decoy_clear_aoi", 77.7, 0.5, "2026-12-14")
+        real_cloudy_s2 = _SceneImg("real_cloudy_aoi", 67.8, 50.1, "2026-12-01")
+
+        class _Col(_FakeEEExpr):
+            def __init__(self, items):
+                super().__init__()
+                self.items = list(items)
+
+            def filter(self, flt):
+                if isinstance(flt, tuple) and len(flt) == 3:
+                    op, prop, val = flt
+                    if op == "gte":
+                        return _Col([i for i in self.items if i.props.get(prop, 0) >= val])
+                    if op == "lte":
+                        return _Col([i for i in self.items if i.props.get(prop, 0) <= val])
+                    if op == "lt":
+                        return _Col([i for i in self.items if i.props.get(prop, 0) < val])
+                return self
+
+            def sort(self, prop, asc=True):
+                return _Col(sorted(self.items, key=lambda i: i.props.get(prop, 0), reverse=not asc))
+
+            def limit(self, n):
+                return _Col(self.items[:n])
+
+            def map(self, fn):
+                return _Col([fn(i) for i in self.items])
+
+            def select(self, *_):
+                return self
+
+            def median(self):
+                return self.items[0] if self.items else real_cloudy_s2
+
+            def size(self):
+                return _FakeEEExpr(info=len(self.items))
+
+            def first(self):
+                return self.items[0] if self.items else None
+
+        class _LocalScoreEE(_FakeEEModule):
+            class Filter(_FakeEEModule.Filter):
+                @staticmethod
+                def gte(prop, val):
+                    return ("gte", prop, val)
+
+                @staticmethod
+                def lte(prop, val):
+                    return ("lte", prop, val)
+
+                @staticmethod
+                def listContains(*_):
+                    return ("list",)
+
+                @staticmethod
+                def eq(*_):
+                    return ("eq",)
+
+                @staticmethod
+                def calendarRange(*_):
+                    return ("cal",)
+
+            class Reducer(_FakeEEModule.Reducer):
+                @staticmethod
+                def mean():
+                    return "mean"
+
+            class Algorithms:
+                @staticmethod
+                def If(cond, true_val, false_val):
+                    return true_val if cond else false_val
+
+            def ImageCollection(self, asset_id):
+                if "S1_GRD" in asset_id:
+                    return _Col([s1_img])
+                return _Col([decoy_s2, real_cloudy_s2])
+
+        with patch.object(local_api, "ensure_gee"), patch.dict(sys.modules, {"ee": _LocalScoreEE()}):
+            res = local_api._fetch_live_scenes_sync(18.5204, 73.8567, "2026-11-30", "2026-12-30", True, 1200)
+
+        self.assertIn("real_cloudy_aoi.png", res[2])
+        self.assertEqual(res[5], "2026-12-18")
+        self.assertEqual(res[6], "2026-12-01")
+
 
 if __name__ == "__main__":
     unittest.main()
